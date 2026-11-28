@@ -21,10 +21,14 @@ module PaymentGateway
       Response.new(approved:, delay: Random.rand(range) * delay_scale)
     end
 
-    # Invalid or negative values fall back to 1.0 (the evaluator's default mode).
+    MAX_DELAY_SCALE = 100.0
+
+    # Only a finite value from 0 to MAX_DELAY_SCALE is accepted; anything else
+    # (text, negative, Infinity, NaN, 1e999) falls back to 1.0, the evaluator's
+    # default mode.
     def self.delay_scale
       scale = Float(ENV.fetch("GATEWAY_DELAY_SCALE", "1.0"), exception: false)
-      scale && scale >= 0 ? scale : 1.0
+      scale&.finite? && scale.between?(0, MAX_DELAY_SCALE) ? scale : 1.0
     end
   end
 end

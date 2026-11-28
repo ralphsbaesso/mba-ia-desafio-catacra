@@ -16,7 +16,7 @@ Avaliado na `main`, com todas as features integradas.
 Esperado: código 0, com `test/integration/evaluator_flow_test.rb` executado sem falhas nem testes pulados.
 
 **I-F09-02 — Rajada repetida.** `./bin/burst` (padrão de 5 rodadas).
-Esperado: cinco rodadas, cada uma em evento novo, cada uma com exatamente 5 respostas `202` e 25 `409`, nenhuma `5xx`, e 5 ingressos confirmados; código de saída 0.
+Esperado: cinco rodadas, cada uma em evento novo, cada uma com exatamente 5 respostas `202` e 25 `409`, nenhuma `5xx`, e 5 ingressos confirmados; código de saída 0. Ao final, os eventos da rajada estão cancelados: nenhum aparece na vitrine nem em `GET $API/api/partner/events`. Com `API` apontando para outro endereço que não o ambiente local (por exemplo `API=http://example.com:3000 ./bin/burst 1`), o script recusa com código 1 sem criar evento.
 
 **I-F09-03 — README.** `grep -n "^## " README.md`.
 Esperado: seções Detalhes do projeto, Como rodar, Endereços, Credenciais, Mapa dos artefatos e Decisões; nota final de desafio de curso com link para `docs/INDEX.md`. Endereços, credenciais e chave do README funcionam no app (login dos três perfis e um `curl` autenticado com `200`).

@@ -1,6 +1,7 @@
 # Helpers of the evaluator flow test (F09). Everything goes through HTTP, web
 # and partner API; the only direct call is running the gateway job of a given
 # ticket with the Active Job helpers, which stands for the gateway delay.
+# Included only by EvaluatorFlowTest.
 module EvaluatorFlowHelpers
   SEED_PASSWORD = "catraca123".freeze
   SEED_ACCOUNTS = {
@@ -11,7 +12,7 @@ module EvaluatorFlowHelpers
 
   # A new integration session (cookies of its own) logged in as a seed account.
   def session_as(profile)
-    open_session.tap { |browser| browser.log_in(SEED_ACCOUNTS.fetch(profile), SEED_PASSWORD) }
+    open_session.tap { |browser| browser.sign_in_via_form(SEED_ACCOUNTS.fetch(profile), SEED_PASSWORD) }
   end
 
   # A new integration session with no login.
@@ -19,7 +20,7 @@ module EvaluatorFlowHelpers
     open_session
   end
 
-  def log_in(email, password)
+  def sign_in_via_form(email, password)
     post session_path, params: { email_address: email, password: }
     assert_response :redirect
     follow_redirect! while response.redirect?
@@ -52,7 +53,11 @@ module EvaluatorFlowHelpers
     before = enqueued_jobs.size
     partner_purchase event_id, { buyerEmail: buyer_email, cardNumber: card_number }
     body = json_body
-    gateway_jobs[body["ticketId"]] = enqueued_jobs.last[:args].first if body["ticketId"] && enqueued_jobs.size > before
+    if body["ticketId"]
+      jobs = enqueued_jobs.drop(before).select { |job| job[:job] == GatewayResponseJob }
+      assert_equal 1, jobs.size, "expected one gateway job for #{body["ticketId"]}"
+      gateway_jobs[body["ticketId"]] = jobs.first[:args].first
+    end
     body
   end
 
@@ -101,5 +106,3 @@ module EvaluatorFlowHelpers
     assert_response :ok
   end
 end
-
-ActiveSupport.on_load(:action_dispatch_integration_test) { include EvaluatorFlowHelpers }

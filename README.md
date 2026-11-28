@@ -48,11 +48,13 @@ O produto sobe no modo padrão: gateway simulado com os atrasos reais do brief (
 | Health check | `http://localhost:3000/up` |
 
 ```bash
-WEB=http://localhost:3000
-API=http://localhost:3000
-KEY=catraca-partner-key-dev
+export WEB=http://localhost:3000 API=http://localhost:3000 KEY=catraca-partner-key-dev
 curl -s -H "X-Api-Key: $KEY" "$API/api/partner/events"
 ```
+
+Se a porta 3000 estiver ocupada, `WEB_PORT=<porta> ./bin/up` sobe o produto em `http://localhost:<porta>`, e `$WEB` e `$API` passam a usar essa porta.
+
+**Id do evento** (`$E1`, `$E3`, `$E4`…): é o campo `id` da listagem `GET $API/api/partner/events`, aparece como "ID do evento" na página de gestão e é o último trecho da URL dessa página (`$WEB/organizer/events/evt_…`).
 
 ## Credenciais
 
@@ -110,7 +112,7 @@ O relatório mais recente de cada feature é o apontado em [docs/state.json](doc
 
 **Stack e por quê.** Rails 8 em monolito entrega com pouco código o que o brief pede (contas com sessão, formulários, páginas server-side, jobs) e mantém regra de negócio e telas no mesmo lugar, o que facilita para agentes acompanharem o efeito de uma mudança. PostgreSQL dá o bloqueio pessimista de linha (`SELECT ... FOR UPDATE`) e transações confiáveis, base de R07. O Solid Queue guarda a fila no mesmo Postgres e roda dentro do Puma, então o produto inteiro são dois containers (`db` e `web`), sem Redis nem processo de worker separado. Tudo em Docker Compose porque a máquina do avaliador só tem Docker, Git e Node.js.
 
-**R07 sob concorrência.** Toda operação que cria ingresso ou muda lotação ou status do evento roda em transação com bloqueio pessimista da linha do evento (`event.with_lock`). Dentro do bloqueio, `Tickets::Purchase` relê o evento, conta as vagas ocupadas (pendentes mais confirmados) e só então grava o ingresso, então compras do mesmo evento são serializadas (eventos diferentes não se travam) e nunca passam da lotação. A edição de lotação e o cancelamento usam o mesmo bloqueio. A vitrine e a API chamam a mesma operação. A prova vem em três camadas: testes com 30 threads reais contra o Postgres, fora de transação de teste (`test/services/tickets/purchase_concurrency_test.rb`, mais as corridas entre compra e edição de lotação e entre compra e cancelamento); o `./bin/burst`, que dispara 30 compras simultâneas por `curl` contra o produto no ar, rodada após rodada em eventos novos, exigindo sempre 5 × `202` e 25 × `409`; e o passo 15 do Fluxo do avaliador executado em clone limpo. O relatório de F09 registra as rajadas medidas.
+**R07 sob concorrência.** A compra (`Tickets::Purchase`, a mesma operação na vitrine e na API) roda em transação com bloqueio pessimista da linha do evento (`SELECT ... FOR UPDATE`); dentro do bloqueio, reconta as vagas ocupadas (pendentes mais confirmados) e só então grava o ingresso. Compras do mesmo evento ficam serializadas e nunca passam da lotação; edição de lotação e cancelamento usam o mesmo bloqueio. Como foi provado: teste com 30 threads reais contra o Postgres (`test/services/tickets/purchase_concurrency_test.rb`), `./bin/burst` repetido contra o produto no ar em eventos novos e a rajada literal do passo 15 do Fluxo do avaliador; os relatórios de avaliação registram as medições. Detalhes em [docs/specs/ARQUITETURA.md](docs/specs/ARQUITETURA.md).
 
 **Resposta assíncrona do gateway.** `PaymentGateway::Simulated` decide aprovação e atraso pelo final do cartão (sorteado na metade inferior de cada faixa do brief, para absorver a latência do Solid Queue). A compra enfileira `GatewayResponseJob.set(wait: atraso)` **dentro da mesma transação** que cria o ingresso pendente: como a fila está no mesmo banco, ingresso e job são gravados juntos ou nenhum dos dois, e a resposta HTTP sai na hora (`202` na API, redirecionamento para "Meus ingressos" na vitrine). Quando o job roda, a transição é condicional (`UPDATE ... WHERE status = 'pending'`): só um ingresso ainda pendente vira confirmado ou recusado, por isso uma resposta que chega depois do cancelamento não muda nada (R11). O job tem novas tentativas curtas, e uma tarefa recorrente recusa pendentes órfãos depois de 180 s, liberando a vaga. Nos testes, `GATEWAY_DELAY_SCALE=0` e o teste decide quando cada resposta chega executando o job daquele ingresso; o modo padrão usa os atrasos reais.
 

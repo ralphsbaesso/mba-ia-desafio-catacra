@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Burst of 30 simultaneous partner API purchases on a new event of capacity 5,
 # once per round (default 5 rounds). Every round must answer exactly 5 x 202 and
-# 25 x 409, with nothing else (no 5xx); 10 s after the last round the 5 tickets
-# of every round must be confirmed. Exit 0 only if all of it holds.
+# 25 x 409, with nothing else (no 5xx); then the 5 tickets of every round must
+# be confirmed (waits up to 60 s). Exit 0 only if all of it holds.
 #
 #   ./bin/burst [rounds]
 #
 # The events are created (as organizer A) in the local Compose environment of
-# this checkout, so API must point to that same environment. When the script
-# ends, successfully or not, it cancels (Events::Cancel) every event it created,
+# this checkout, so API must point to that same environment. Every event of a
+# run carries a marker unique to that run in its name; when the script ends,
+# successfully or not, it cancels (Events::Cancel) every event with the marker,
 # so the burst events leave the storefront and the partner API listing.
 #
 # Reads WEB (or API) and PARTNER_API_KEY from the environment; without them it
-# asks Compose for the published port of this checkout.
+# asks Compose for the published port and the running container for the key.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -31,7 +32,6 @@ fi
 LOCAL="http://localhost:$local_port"
 WEB="${WEB:-$LOCAL}"
 API="${API:-$WEB}"
-KEY="${PARTNER_API_KEY:-catraca-partner-key-dev}"
 RUN=(docker compose exec -T -e RAILS_LOG_LEVEL=warn web bin/rails runner)
 
 # The events are created by `docker compose exec web`: a burst against another
@@ -47,38 +47,56 @@ if ! curl -s -o /dev/null --max-time 10 --fail "$API/up"; then
   exit 1
 fi
 
+# The key the running app accepts, unless the shell sets one.
+KEY="${PARTNER_API_KEY:-$(docker compose exec -T web printenv PARTNER_API_KEY 2>/dev/null | tr -d '\r\n' || true)}"
+if [ -z "$KEY" ]; then
+  echo "Erro: não foi possível ler PARTNER_API_KEY do container web; defina-a no shell." >&2
+  exit 1
+fi
+
+# Marker unique to this run (letters, digits and dashes only, so it is safe
+# inside the Ruby strings below).
+MARK="Rajada-$(date +%Y%m%d%H%M%S)-$$-$RANDOM"
+MARKED="Event.where('name LIKE ?', '$MARK %')"
 errors="$(mktemp)"
 events=()
 
-# Ruby array literal with the ids of the events created so far.
+# Ruby array literal with the ids of the events read so far.
 event_ids() { local ids; ids="$(printf "'%s'," "${events[@]}")"; echo "[${ids%,}]"; }
 
+# Cancels every event with this run's marker (also one whose id was never read)
+# and checks that all of them ended cancelled.
 cancel_burst_events() {
-  local status=$?
+  local status=$? output total cancelled pending_ids
   trap - EXIT
-  if [ "${#events[@]}" -gt 0 ]; then
-    if "${RUN[@]}" "Event.where(public_id: $(event_ids)).find_each { |e| Events::Cancel.call(e) }; puts Event.where(public_id: $(event_ids)).cancelled.count" >"$errors.cancel" 2>>"$errors"; then
-      echo "Eventos da rajada cancelados: $(tail -n 1 "$errors.cancel") de ${#events[@]} (saem da vitrine e da API)."
+  if output="$("${RUN[@]}" "$MARKED.find_each { |e| Events::Cancel.call(e) }
+      puts [$MARKED.count, $MARKED.cancelled.count, $MARKED.where.not(status: 'cancelled').pluck(:public_id).join(',')].join(' ')" 2>>"$errors")"; then
+    read -r total cancelled pending_ids <<< "$(tail -n 1 <<< "$output")"
+    if [ "${total:-x}" = "${cancelled:-y}" ]; then
+      [ "$total" -gt 0 ] && echo "Eventos da rajada cancelados: $cancelled de $total (saem da vitrine e da API)."
     else
-      echo "Aviso: não foi possível cancelar os eventos da rajada: ${events[*]}" >&2
+      echo "Aviso: ${cancelled:-?} de ${total:-?} eventos da rajada ($MARK) cancelados; não cancelados: ${pending_ids:-desconhecidos}" >&2
       status=1
     fi
+  else
+    echo "Aviso: não foi possível cancelar os eventos da rajada ($MARK): ${events[*]:-ids não lidos}" >&2
+    status=1
   fi
   if [ "$status" -ne 0 ] && [ -s "$errors" ]; then
     echo "Saída de erro do runner:" >&2
     cat "$errors" >&2
   fi
-  rm -f "$errors" "$errors.cancel"
+  rm -f "$errors"
   exit "$status"
 }
 trap cancel_burst_events EXIT
 trap 'exit 130' INT TERM
 
-echo "Rajada em $API: $rounds rodada(s) de 30 compras simultâneas em evento novo de lotação 5"
+echo "Rajada em $API: $rounds rodada(s) de 30 compras simultâneas em evento novo de lotação 5 ($MARK)"
 
 failed=0
 for round in $(seq "$rounds"); do
-  event_id="$("${RUN[@]}" "e = User.find_by!(email_address: 'organizador.a@catraca.test').events.create!(name: 'Rajada $round ' + SecureRandom.hex(3), venue: 'Bar', starts_at: 30.days.from_now, capacity: 5, price_cents: 10000, status: 'published', published_at: Time.current); puts e.public_id" 2>>"$errors" | tail -n 1 || true)"
+  event_id="$("${RUN[@]}" "e = User.find_by!(email_address: 'organizador.a@catraca.test').events.create!(name: '$MARK $round', venue: 'Bar', starts_at: 30.days.from_now, capacity: 5, price_cents: 10000, status: 'published', published_at: Time.current); puts e.public_id" 2>>"$errors" | tail -n 1 || true)"
   if ! [[ "$event_id" =~ ^evt_[a-z0-9]{10}$ ]]; then
     echo "Erro: não foi possível criar o evento da rodada $round (saída: ${event_id:-vazia})" >&2
     exit 1
@@ -100,14 +118,21 @@ for round in $(seq "$rounds"); do
   fi
 done
 
-sleep 10
-confirmations="$("${RUN[@]}" "Event.where(public_id: $(event_ids)).each { |e| puts [e.public_id, e.tickets.confirmed.count, e.seats_available].join(' ') }" 2>>"$errors" || true)"
+# Waits (up to 60 s) until every event has 5 confirmed tickets and no seat left.
+confirmations=""
+for _ in $(seq 30); do
+  confirmations="$("${RUN[@]}" "Event.where(public_id: $(event_ids)).each { |e| puts [e.public_id, e.tickets.confirmed.count, e.seats_available].join(' ') }" 2>>"$errors" || true)"
+  if [ "$(awk '$2 == 5 && $3 == 0' <<< "$confirmations" | grep -c . || true)" -eq "${#events[@]}" ]; then
+    break
+  fi
+  sleep 2
+done
 while read -r event_id confirmed available; do
   [ -n "$event_id" ] || continue
   if [ "$confirmed" = 5 ] && [ "$available" = 0 ]; then
     echo "Evento $event_id: 5 confirmados, 0 vagas -> ok"
   else
-    echo "Evento $event_id: $confirmed confirmados, $available vagas -> FALHOU (esperado 5 e 0 depois de 10 s)"
+    echo "Evento $event_id: $confirmed confirmados, $available vagas -> FALHOU (esperado 5 e 0 em até 60 s)"
     failed=1
   fi
 done <<< "$confirmations"

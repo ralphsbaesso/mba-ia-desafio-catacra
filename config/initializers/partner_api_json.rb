@@ -75,13 +75,10 @@ class PartnerApiBoundary
       env["PATH_INFO"] = Rack::Utils.escape_path(decoded.scrub) unless decoded.valid_encoding?
     end
 
-    # Decided on the raw bytes, so an invalid encoding cannot raise here; any
-    # other failure leaves the request to the regular Rails stack.
+    # Decided on the raw bytes, so an invalid encoding cannot raise here.
     def partner_api?(path)
       path = path.to_s.b.squeeze("/")
       path == PATH_PREFIX || path.start_with?("#{PATH_PREFIX}/", "#{PATH_PREFIX}.")
-    rescue StandardError
-      false
     end
 
     def json?(headers)

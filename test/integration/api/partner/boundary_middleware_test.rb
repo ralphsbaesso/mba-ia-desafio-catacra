@@ -51,15 +51,22 @@ class Api::Partner::BoundaryMiddlewareTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { call_boundary("/") { raise ArgumentError, "web" } }
   end
 
-  test "the routing decision never raises on invalid bytes or odd paths" do
+  test "API paths with invalid bytes or repeated slashes reach the app, with the bytes scrubbed" do
     json = ->(env) { [ 200, { "content-type" => "application/json" }, [ env["PATH_INFO"] ] ] }
 
-    [ "/api/partner/tickets/\xFF".b, "/api/partner/tickets/\xFF".dup.force_encoding(Encoding::UTF_8),
-      "//api//partner/events", "/api/partner" ].each do |path|
-      status, _headers, _body = PartnerApiBoundary.new(json).call(env_for(path))
-      assert_equal 200, status, path.inspect
+    [
+      [ "/api/partner/tickets/\xFF".b, "/api/partner/tickets/%EF%BF%BD" ],
+      [ "/api/partner/tickets/\xFF".dup.force_encoding(Encoding::UTF_8), "/api/partner/tickets/%EF%BF%BD" ],
+      [ "/api/partner/tickets/%FF", "/api/partner/tickets/%EF%BF%BD" ],
+      [ "//api//partner/events", "//api//partner/events" ],
+      [ "/api/partner", "/api/partner" ]
+    ].each do |path, received|
+      status, _headers, body = PartnerApiBoundary.new(json).call(env_for(path))
+      assert_equal [ 200, [ received ] ], [ status, body ], path.inspect
     end
+  end
 
+  test "paths outside the API pass through untouched, invalid bytes included" do
     [ "/\xFF/api/partner".dup.force_encoding(Encoding::UTF_8), "/api/partnerx", "", nil ].each do |path|
       seen = :not_called
       PartnerApiBoundary.new(->(env) { seen = env["PATH_INFO"]; [ 204, {}, [] ] }).call(env_for(path))

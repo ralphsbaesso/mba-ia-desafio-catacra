@@ -5,6 +5,8 @@
 <%# The summary shows saved values; the form below keeps what was typed. %>
 <h1><%= @event.attribute_in_database(:name) %></h1>
 
+<p class="event-public-id">ID do evento: <code id="event-public-id"><%= @event.public_id %></code></p>
+
 <p>Status: <strong class="event-status event-status-<%= @event.status %>"><%= @event.status_label %></strong></p>
 
 <dl class="event-details">

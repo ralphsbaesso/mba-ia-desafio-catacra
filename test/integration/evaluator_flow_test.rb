@@ -9,6 +9,8 @@ require "test_helper"
 # Each test runs one independent part of the flow: steps 2 to 11 share E1, so
 # they run as consecutive blocks of a single test.
 class EvaluatorFlowTest < ActionDispatch::IntegrationTest
+  include EvaluatorFlowHelpers
+
   NEXT_MONTH = -> { 1.month.from_now.change(hour: 21) }
 
   setup do
@@ -55,6 +57,7 @@ class EvaluatorFlowTest < ActionDispatch::IntegrationTest
     assert_equal "cancelled", organizer_a.api_ticket(t5["ticketId"])["status"]
 
     organizer_a.open_management_page(e3)
+    organizer_a.assert_select ".event-cancellation .flash-alert", /\AEste evento foi cancelado em /
     organizer_a.assert_select "input[name^='event[']", count: 0
     organizer_a.assert_select "form[action=?]", organizer_event_path(e3), count: 0
     organizer_a.update_via_form(e3, name: "Outro", starts_at: NEXT_MONTH.call, capacity: 5, price: "50,00")
@@ -66,7 +69,8 @@ class EvaluatorFlowTest < ActionDispatch::IntegrationTest
     assert_equal "cancelled", organizer_a.api_ticket(t5["ticketId"])["status"]
 
     assert_equal "Evento cancelado", organizer_a.check_in_via_form(e3, t6["code"])
-    assert_match "Este evento foi cancelado", organizer_a.response.body
+    organizer_a.assert_select ".event-cancellation .flash-alert", /\AEste evento foi cancelado em \d{2}\/\d{2}\/\d{4} às \d{2}:\d{2}\.\z/
+    organizer_a.assert_select "#check-in-result", text: "Evento cancelado"
     organizer_a.assert_dashboard confirmed: 0, pending: 0, check_ins: 0, seats_available: 0,
                                  revenue: "R$ 0,00", refunded: 1
   end

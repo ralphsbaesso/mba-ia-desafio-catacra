@@ -38,6 +38,18 @@ class OrganizerEventsTest < ActionDispatch::IntegrationTest
                   organizer_event_publication_path(event), organizer_event_publication_path(event)
   end
 
+  test "management page shows the public id of the event, also after it is cancelled" do
+    sign_in_as @organizer
+    %w[draft published cancelled].each do |status|
+      event = create_event(status:, cancelled_at: (Time.current if status == "cancelled"))
+
+      get organizer_event_path(event)
+
+      assert_select ".event-public-id", "ID do evento: #{event.public_id}"
+      assert_select ".event-public-id code#event-public-id", event.public_id
+    end
+  end
+
   test "new event form has the documented fields" do
     sign_in_as @organizer
 

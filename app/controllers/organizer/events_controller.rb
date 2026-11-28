@@ -14,7 +14,7 @@ module Organizer
 
     def create
       @event = Current.user.events.new
-      @event.form_input = event_input
+      @event.form_input = params[:event]
 
       if @event.save
         redirect_to organizer_event_path(@event), notice: "Evento criado como rascunho."
@@ -27,7 +27,7 @@ module Organizer
     end
 
     def update
-      if @event.update_from_form(event_input)
+      if @event.update_from_form(params[:event])
         redirect_to organizer_event_path(@event), notice: "Evento atualizado.", status: :see_other
       else
         render :show, status: :unprocessable_entity
@@ -36,14 +36,7 @@ module Organizer
 
     private
       def set_event
-        @event = Current.user.events.find_by_public_id!(params[:public_id])
-      end
-
-      # Raw form input; Event#form_input= reads only the form fields and rejects
-      # values that are not text. Anything other than a nested hash counts as empty.
-      def event_input
-        input = params[:event]
-        input.is_a?(ActionController::Parameters) ? input.slice(*Event::FORM_FIELDS) : {}
+        @event = Current.user.events.fetch_by_public_id!(params[:public_id])
       end
   end
 end

@@ -40,7 +40,7 @@ E o bloco **Painel** na página de gestão, com os rótulos exatos: **Confirmado
 3. **Receita usa `tickets.price_cents`**, nunca `events.price_cents`: é a cópia do preço no momento da compra (F04). Ingresso estornado deixa de ser `confirmed` e por isso sai da receita.
 4. **Canal não importa.** Nenhum filtro por `channel` ou `user_id`: compras da vitrine e da API entram iguais.
 5. **Formatação.** Receita em reais com o helper `format_brl` de F03 (`R$ 350,00`), o mesmo formatador do preço do evento. Cada número fica em um elemento com `data-dashboard` igual a uma das chaves literais `confirmed`, `pending`, `check_ins`, `seats_available`, `revenue` e `refunded` (a chave da Receita é `revenue`; o método continua `revenue_cents`), para testes e avaliador lerem sem depender de layout.
-6. **Acesso.** O painel não tem rota própria: é renderizado dentro de `Organizer::EventsController#show`, que já carrega o evento por `Current.user.events.find_by!`. Quem não é dono recebe 404 antes de qualquer número ser calculado.
+6. **Acesso.** O painel não tem rota própria: é renderizado dentro de `Organizer::EventsController#show`, que já carrega o evento por `Current.user.events.fetch_by_public_id!`. Quem não é dono recebe 404 antes de qualquer número ser calculado.
 7. **Sem tempo real.** Recarregar a página mostra o estado novo.
 8. **Todos os status de evento.** O painel aparece em rascunho (tudo zero, vagas igual à lotação), publicado e cancelado.
 

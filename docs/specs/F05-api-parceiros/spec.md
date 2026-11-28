@@ -60,7 +60,7 @@ O controller lê `buyerEmail` e `cardNumber` do objeto JSON e chama `Tickets::Pu
 |---|---|---|
 | 0 | chave ausente ou inválida | `401 unauthorized` |
 | 1 | corpo inválido | `422 invalid_request` |
-| 2 | evento inexistente, rascunho ou cancelado | `404 event_not_available` |
+| 2 | evento inexistente, rascunho, cancelado ou id malformado (a operação carrega por `Event.on_sale.fetch_by_public_id!`; o `RecordNotFound` vira `:event_not_available`) | `404 event_not_available` |
 | 3 | sem vaga | `409 sold_out` |
 
 Corpo inválido inclui:

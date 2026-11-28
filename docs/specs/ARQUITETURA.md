@@ -70,7 +70,7 @@ Contas da seed:
 | `status` | string | `draft` (padrão), `published` ou `cancelled` |
 | `published_at`, `cancelled_at` | datetime | preenchidos na transição |
 
-Transições permitidas: `draft → published` e `published → cancelled`. Nenhuma outra. `Event` e `Ticket` declaram `enum :status` em string, com os predicados (`published?`, `confirmed?`…) e escopos correspondentes.
+Transições permitidas: `draft → published` e `published → cancelled`. Nenhuma outra: é validação do model `Event` em toda atualização (`update` com outra mudança de `status` devolve `false`). A criação direta em qualquer status continua permitida, para builders de teste, seed e contratos. `Event` e `Ticket` declaram `enum :status` em string, com os predicados (`published?`, `confirmed?`…) e escopos correspondentes.
 
 ### `tickets`
 
@@ -157,7 +157,8 @@ Nomes dos parâmetros de rota:
 ## Acesso (R13)
 
 - Área do organizador: tudo sob `/organizer`, em controllers que herdam de `Organizer::BaseController`.
-- Visitante é redirecionado para o login. Participante recebe 404. Organizador só carrega eventos por `Current.user.events.find_by!(public_id:)`; evento de outro organizador resulta em 404, sem nenhum dado do evento.
+- Visitante é redirecionado para o login. Participante recebe 404. Organizador só carrega eventos por `Current.user.events.fetch_by_public_id!(params[...])`; evento de outro organizador resulta em 404, sem nenhum dado do evento.
+- **Carga de evento por id público:** `fetch_by_public_id!` (F03) é o único caminho, sempre sobre uma relation (`Current.user.events`, `Event.on_sale`). Aceita qualquer objeto: id que não seja `String` no formato `evt_` + 10 caracteres levanta `ActiveRecord::RecordNotFound` sem consultar o banco (um `%00` na URL não vira 500). Nos controllers web o `RecordNotFound` vira 404; em `Tickets::Purchase` (F04, usado também pela API de F05) vira `:event_not_available`. `find_by!(public_id:)` e `find_by(public_id:)` não são usados no código da aplicação.
 - A API de parceiros não usa sessão nem CSRF: autentica por `X-Api-Key`, comparado em tempo constante com `PARTNER_API_KEY`.
 - **Corpo JSON da API**: um initializer remove o parser JSON do Rails (`ActionDispatch::Request.parameter_parsers = ActionDispatch::Request.parameter_parsers.except(:json)`); nenhuma outra rota consome JSON. Assim o Rails nunca interpreta o corpo antes da autenticação. O controller lê `request.raw_post` à mão, depois de autenticar, e nunca usa `params`. Corpo malformado responde `422 invalid_request`, sem logar a mensagem da exceção nem o corpo.
 
@@ -173,6 +174,8 @@ A página de gestão (`organizer/events/show`) é montada por partials, para que
 | `events/_purchase.html.erb` (página pública) | F03 | F04 |
 
 Outros pontos preparados antes da W5, para as quatro branches não editarem o mesmo arquivo:
+
+- **Propriedade de `app/models/event.rb`:** depois de F04, F05 a F08 não editam esse arquivo. O que precisarem do evento vive em `app/services` (por exemplo `Events::Cancel`, `Events::Dashboard`) ou em um concern em `app/models/concerns/`.
 
 - `config/routes.rb`: rotas da W5 pré-declaradas em F04.
 - `test/support/builders.rb` (F04), carregado pelo `test_helper`: `create_organizer`, `create_participant`, `create_event(organizer: nil, status: "published", **attrs)` e `create_ticket(event:, status: "confirmed", **attrs)`, que aceita `price_cents`, `checked_in_at`, `code`, `buyer_email`, `channel` e `user`. O login nos testes usa o `sign_in_as` do gerador de autenticação (F02). As features da W5 não editam `test/test_helper.rb` nem `test/support/builders.rb`; ajudantes próprios ficam em `test/support/<feature>_helpers.rb`.
@@ -230,11 +233,12 @@ O número do cartão nunca vai para o log: `filter_parameters` inclui `/card/i`,
 - `User has_many :events` (FK `organizer_id`). Um evento de apoio pode ser criado já publicado pelo modelo: `user.events.create!(..., status: "published", published_at: Time.current)`.
 - O layout exibe apenas os flashes `notice` e `alert`; outras chaves de flash são dados de formulário (por exemplo, o e-mail digitado no login falho) e não aparecem como mensagem.
 - `GET /organizer` existe desde F02 (página mínima protegida) e passa a redirecionar para `/organizer/events` em F03.
-- A página pública `GET /events/:public_id` carrega por `Event.on_sale`: rascunho e cancelado respondem 404.
-- O bloqueio de edição de evento cancelado é validação do model `Event` (F03): `event.update(...)` devolve `false` quando `status` é `cancelled`. A única escrita permitida em evento publicado que o cancela é a de `Events::Cancel`.
+- A página pública `GET /events/:public_id` carrega por `Event.on_sale.fetch_by_public_id!`: rascunho e cancelado respondem 404. A listagem da vitrine (`GET /`) mostra `Event.on_sale.upcoming` (publicados que ainda não começaram); `Event.on_sale` continua sendo só "publicado", pois página pública, compra e API dependem dele.
+- `Event.fetch_by_public_id!(public_id)`: único caminho de carga de evento por id público (ver Acesso).
+- O bloqueio de edição de evento cancelado é validação do model `Event` (F03): `event.update(...)` devolve `false` quando `status` é `cancelled`. A única escrita permitida em evento publicado que o cancela é a de `Events::Cancel`. Só `draft → published` e `published → cancelled` passam na validação de transição.
 - `Tickets::Purchase.call` devolve um resultado com `ticket`, `error` e `success?`.
-- `Events::Cancel.call(event)` devolve um resultado com `success?` e `error` (`:not_cancellable`). Dentro do bloqueio do evento, transiciona primeiro `pending → cancelled` e depois `confirmed → refunded`.
-- `Events::Dashboard` expõe `confirmed`, `pending`, `check_ins`, `seats_available`, `revenue_cents` e `refunded`. No partial, cada número fica em um elemento com `data-dashboard` igual a uma das chaves literais `confirmed`, `pending`, `check_ins`, `seats_available`, `revenue` e `refunded`. A Receita é formatada pelo helper `format_brl` (F03).
+- `Events::Cancel.call(event)` devolve um resultado com `success?` e `error` (`:not_cancellable`). Dentro de `event.with_lock` (que relê o evento): se não for `published?`, devolve `:not_cancellable` sem gravar nada; senão grava `status = "cancelled"` e `cancelled_at` numa **única** gravação (`event.update!(status: "cancelled", cancelled_at: Time.current)`), no contexto padrão e nunca em `:edit`, porque cancelar evento que já começou tem de funcionar (a regra de data no futuro só vale em `create` e `:edit`). Depois dessa gravação o evento fica bloqueado para qualquer outra. Em seguida, ainda no bloqueio, transiciona primeiro `pending → cancelled` e depois `confirmed → refunded`.
+- `Events::Dashboard` expõe `confirmed`, `pending`, `check_ins`, `seats_available`, `revenue_cents` e `refunded`. No partial, cada número fica em um elemento com `data-dashboard` igual a uma das chaves literais `confirmed`, `pending`, `check_ins`, `seats_available`, `revenue` e `refunded`. A Receita é formatada pelo helper `format_brl` (F03), que recebe centavos inteiros (`nil` conta como zero) e devolve `R$ 1.234,56`.
 - R05 tem uma definição só, em F04: `Event#seats_occupied`, `Event#seats_available` e o escopo `Event.with_seat_counts`, que traz a contagem agrupada para listagens (vitrine e API).
 - O texto **Evento cancelado** aparece só como resultado do check-in, dentro do elemento `#check-in-result`. O aviso fixo e o flash do cancelamento usam **Este evento foi cancelado**. Testes e contratos conferem a mensagem de check-in dentro de `#check-in-result`.
 - O `code` do ingresso é gerado em alfabeto sem caracteres ambíguos, mas o model só valida formato de 8 caracteres maiúsculos alfanuméricos.

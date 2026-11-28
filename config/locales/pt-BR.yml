@@ -15,7 +15,7 @@ pt-BR:
         role: Papel
       event:
         name: Nome
-        starts_at: Data de início
+        starts_at: Data e hora de início
         venue: Local
         capacity: Lotação
         price: Preço

@@ -59,7 +59,7 @@ Check-in não é status: `status` continua `confirmed` e só `checked_in_at` mud
 
 ### Web
 
-- `Organizer::CheckInsController#create` herda de `Organizer::BaseController` e carrega o evento por `Current.user.events.find_by!(public_id:)`: evento de outro organizador responde 404; participante recebe 404; visitante vai ao login.
+- `Organizer::CheckInsController#create` herda de `Organizer::BaseController` e carrega o evento por `Current.user.events.fetch_by_public_id!(params[:event_public_id])` (único caminho de carga por id público): evento de outro organizador responde 404; participante recebe 404; visitante vai ao login.
 - Depois de chamar a operação, redireciona para a página de gestão com a mensagem em `flash[:check_in]` (padrão POST-redirect-GET, para que recarregar a página não repita o check-in).
 - `organizer/events/_check_in.html.erb`: título "Check-in", campo de código (`check_in[code]`), botão e a última mensagem, dentro de um elemento com `id="check-in-result"`. O texto **Evento cancelado** só aparece ali, como resultado; testes e contrato conferem a mensagem dentro de `#check-in-result`, nunca no corpo inteiro da página. O partial é exibido para evento publicado e para evento cancelado; não é exibido em rascunho (rascunho não tem ingressos).
 - Em evento cancelado o campo continua disponível e vale a lista de R10. Assim F06 não depende de F07.

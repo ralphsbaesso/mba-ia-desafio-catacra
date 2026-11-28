@@ -26,12 +26,12 @@ R11 (cancelamento), R05 (vagas disponíveis zero em evento cancelado), R13 (só 
 
 ## Decisões técnicas
 
-1. **Síncrono, em uma transação.** `Events::Cancel` faz tudo dentro de `event.with_lock`: relê o evento, exige `published`, grava `status = cancelled` e `cancelled_at`, e transiciona os ingressos. Quando a resposta HTTP volta, os ingressos já estão no estado final; o prazo de 10 segundos de R11 é cumprido sem job.
+1. **Síncrono, em uma transação.** `Events::Cancel` faz tudo dentro de `event.with_lock`: relê o evento, exige `published?` (senão `:not_cancellable`), grava `status = cancelled` e `cancelled_at` numa única gravação fora do contexto `:edit` (cancelar evento que já começou funciona) e transiciona os ingressos. Quando a resposta HTTP volta, os ingressos já estão no estado final; o prazo de 10 segundos de R11 é cumprido sem job.
 2. **Ordem das transições de ingresso.** Primeiro `pending → cancelled`, depois `confirmed → refunded`, ambos com `update_all` filtrado pelo status esperado. O `GatewayResponseJob` não bloqueia o evento; se ele confirmar um ingresso instantes antes do primeiro `UPDATE`, o segundo o leva a `refunded`. Na ordem inversa, sobraria um ingresso `confirmed` em evento cancelado.
 3. **Compras concorrentes.** `Tickets::Purchase` usa o mesmo bloqueio do evento; uma compra que disputa com o cancelamento ou termina antes (e o ingresso é cancelado junto) ou enxerga o evento cancelado e responde `:event_not_available`.
 4. **Resposta tardia do gateway.** Nenhum código novo no job: a transição condicional de F04 já ignora ingresso que não está `pending`. F07 prova isso com teste.
 5. **Irreversibilidade.** Não existe operação de sair de `cancelled`. `Events::Cancel` em evento `draft` ou já `cancelled` devolve `:not_cancellable` sem alterar nada. A edição e a publicação de evento cancelado já são recusadas por F03; F07 cobre isso com teste e remove da página qualquer ação restante.
-6. **Controller.** Carrega o evento por `Current.user.events.find_by!(public_id:)` (404 para quem não é dono). Sucesso: redireciona para a página de gestão com o aviso **Este evento foi cancelado**. O texto exato **Evento cancelado** é reservado ao resultado do check-in (`#check-in-result`, F06) e não é usado nesta feature. Falha: redireciona com o alerta **Este evento não pode ser cancelado**.
+6. **Controller.** Carrega o evento por `Current.user.events.fetch_by_public_id!(params[:event_public_id])` (único caminho de carga por id público; 404 para quem não é dono). Sucesso: redireciona para a página de gestão com o aviso **Este evento foi cancelado**. O texto exato **Evento cancelado** é reservado ao resultado do check-in (`#check-in-result`, F06) e não é usado nesta feature. Falha: redireciona com o alerta **Este evento não pode ser cancelado**.
 7. **Confirmação.** O botão usa `data-turbo-confirm`, por ser ação irreversível.
 
 ## Arquivos principais

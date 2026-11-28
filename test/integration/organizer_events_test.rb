@@ -46,6 +46,8 @@ class OrganizerEventsTest < ActionDispatch::IntegrationTest
     assert_response :success
     %w[name starts_at venue capacity price].each { |field| assert_select "input[name='event[#{field}]']" }
     assert_select "[name='event[status]']", count: 0
+    assert_select "input[name='event[name]'][maxlength='255']:not([size])"
+    assert_select "label[for='event_starts_at']", "Data e hora de início"
   end
 
   {
@@ -179,7 +181,7 @@ class OrganizerEventsTest < ActionDispatch::IntegrationTest
     post organizer_event_publication_path(event)
 
     follow_redirect!
-    assert_select ".flash-alert", /Data de início deve ser no futuro/
+    assert_select ".flash-alert", /Data e hora de início deve ser no futuro/
     assert event.reload.draft?
   end
 

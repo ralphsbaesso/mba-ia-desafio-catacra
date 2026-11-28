@@ -11,6 +11,9 @@ class Event < ApplicationRecord
   MAX_PRICE_CENTS = 100_000_000
   CANCELLED_EDIT_MESSAGE = "Evento cancelado não pode ser editado".freeze
   STATUS_LABELS = { "draft" => "Rascunho", "published" => "Publicado", "cancelled" => "Cancelado" }.freeze
+  # The only status changes an update may make; creation may use any status.
+  STATUS_TRANSITIONS = { "draft" => "published", "published" => "cancelled" }.freeze
+  MAX_PRICE_INPUT_LENGTH = 15
 
   # "100", "100,00", "100.00" (up to two decimals) or "1.234,56" (dot as thousands separator).
   PLAIN_PRICE = /\A-?\d+(?:[.,]\d{1,2})?\z/
@@ -23,6 +26,7 @@ class Event < ApplicationRecord
   enum :status, { draft: "draft", published: "published", cancelled: "cancelled" }, default: :draft, validate: true
 
   scope :on_sale, -> { published }
+  scope :upcoming, -> { where(arel_table[:starts_at].gt(Time.current)) }
 
   before_validation :assign_public_id, on: :create
 
@@ -36,11 +40,14 @@ class Event < ApplicationRecord
   validate :starts_at_must_be_parseable
   validate :starts_at_in_future, on: %i[create edit]
   validate :cancelled_event_is_frozen
+  validate :status_transition_allowed
   validate :form_values_are_text
 
-  # Loads by public id. Ids that cannot be valid (for example, with a null byte,
-  # which PostgreSQL rejects) are not found instead of reaching the database.
-  def self.find_by_public_id!(public_id)
+  # The only way to load an event by public id; works on relations
+  # (Current.user.events, Event.on_sale). Anything that is not a well-formed id
+  # (other types, a null byte, which PostgreSQL rejects) raises
+  # ActiveRecord::RecordNotFound without querying the database.
+  def self.fetch_by_public_id!(public_id)
     raise ActiveRecord::RecordNotFound unless public_id.is_a?(String) && public_id.match?(PUBLIC_ID_FORMAT)
 
     find_by!(public_id:)
@@ -48,7 +55,7 @@ class Event < ApplicationRecord
 
   # Price in cents from text typed in reais, or nil when the text is not a valid amount.
   def self.parse_price_cents(text)
-    return unless text.is_a?(String)
+    return unless text.is_a?(String) && text.length <= MAX_PRICE_INPUT_LENGTH
 
     normalized = text.strip.delete_prefix("R$").strip
     normalized =
@@ -58,9 +65,9 @@ class Event < ApplicationRecord
     (BigDecimal(normalized) * 100).to_i if normalized
   end
 
-  # Formats cents as "1.234,56" (no currency unit).
+  # Formats integer cents as "1.234,56" (no currency unit); nil counts as zero.
   def self.format_price(cents)
-    ActiveSupport::NumberHelper.number_to_rounded(BigDecimal(cents) / 100, precision: 2, separator: ",", delimiter: ".")
+    ActiveSupport::NumberHelper.number_to_rounded(BigDecimal(cents.to_i) / 100, precision: 2, separator: ",", delimiter: ".")
   end
 
   def to_param
@@ -98,7 +105,9 @@ class Event < ApplicationRecord
     end
   end
 
-  # Assigns the form fields from raw request input. Missing fields count as blank;
+  # Assigns the form fields from raw request input (params[:event]): only
+  # FORM_FIELDS are read, so status and organizer never come from the form.
+  # Missing fields count as blank and input that is not a hash counts as empty;
   # values that are not text (arrays, hashes) or that carry a null byte are not
   # assigned and make the record invalid.
   def form_input=(input)
@@ -184,6 +193,14 @@ class Event < ApplicationRecord
 
     def cancelled_event_is_frozen
       errors.add(:base, CANCELLED_EDIT_MESSAGE) if persisted? && status_in_database == "cancelled"
+    end
+
+    def status_transition_allowed
+      return if new_record? || !status_changed?
+      return if STATUS_TRANSITIONS[status_in_database] == status
+
+      from, to = [ status_in_database, status ].map { |value| STATUS_LABELS.fetch(value.to_s, value.to_s) }
+      errors.add(:status, "não pode passar de #{from} para #{to}")
     end
 
     def form_values_are_text

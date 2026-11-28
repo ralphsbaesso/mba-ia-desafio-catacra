@@ -66,12 +66,22 @@ class StorefrontTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "published event whose date passed stays on the storefront" do
-    event = create_event(name: "Passado")
-    event.update_columns(starts_at: 1.day.ago)
+  test "a published event leaves the list once it starts but keeps its public page" do
+    event = create_event(name: "Começando", starts_at: Time.zone.local(2030, 1, 10, 20, 0))
 
-    get root_path
+    travel_to Time.zone.local(2030, 1, 10, 19, 59) do
+      get root_path
+      assert_select ".event-card h3 a", "Começando"
+    end
 
-    assert_select ".event-card h3 a", "Passado"
+    travel_to Time.zone.local(2030, 1, 10, 20, 0) do
+      get root_path
+      assert_select ".event-card", count: 0
+      assert_select "p", "Nenhum evento disponível"
+
+      get event_path(event)
+      assert_response :success
+      assert_select "h1", "Começando"
+    end
   end
 end

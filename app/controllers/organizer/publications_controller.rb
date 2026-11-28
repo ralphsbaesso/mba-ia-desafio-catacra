@@ -1,7 +1,7 @@
 module Organizer
   class PublicationsController < BaseController
     def create
-      event = Current.user.events.find_by_public_id!(params[:event_public_id])
+      event = Current.user.events.fetch_by_public_id!(params[:event_public_id])
 
       if event.publish!
         redirect_to organizer_event_path(event), notice: "Evento publicado."

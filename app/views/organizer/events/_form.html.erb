@@ -1,9 +1,9 @@
 <%# locals: (event:, url:, method:, submit:) -%>
 <%= form_with model: event, scope: :event, url: url, method: method, class: "form" do |form| %>
   <% [
-       [ :name, "Nome", :text_field, { maxlength: 255 } ],
-       [ :starts_at, "Data e hora de início", :datetime_local_field, {} ],
-       [ :venue, "Local", :text_field, { maxlength: 255 } ],
+       [ :name, "Nome", :text_field, { maxlength: 255, size: nil } ],
+       [ :starts_at, Event.human_attribute_name(:starts_at), :datetime_local_field, {} ],
+       [ :venue, "Local", :text_field, { maxlength: 255, size: nil } ],
        [ :capacity, "Lotação", :number_field, { min: 1, max: Event::MAX_CAPACITY, step: 1 } ],
        [ :price, "Preço (R$)", :text_field, { inputmode: "decimal", placeholder: "100,00" } ]
      ].each do |attribute, label, field, options| %>

@@ -29,7 +29,7 @@ R03 (preço vigente e lotação mínima), R05, R06, R07, R08, R09.
 ### Ordem de validação em `Tickets::Purchase`
 
 1. **Requisição**: antes de qualquer regexp, `buyer_email.is_a?(String)` e `card_number.is_a?(String)` (número, array, objeto, booleano ou nulo são inválidos, sem levantar exceção); `buyer_email` no formato `URI::MailTo::EMAIL_REGEXP`; `card_number` com exatamente 16 dígitos (`/\A\d{16}\z/`); `channel` em `storefront` ou `partner`. Falha → `:invalid_request`, sem tocar no banco.
-2. **Evento**: `Event.on_sale.find_by(public_id:)`. Ausente → `:event_not_available`.
+2. **Evento**: `Event.on_sale.fetch_by_public_id!(event_public_id)` (F03, único caminho de carga por id público). `ActiveRecord::RecordNotFound` (inexistente, rascunho, cancelado ou id malformado, inclusive de outro tipo) → `:event_not_available`.
 3. **Vaga**, dentro do bloqueio (abaixo). Sem vaga → `:sold_out`.
 
 ### Bloqueio pessimista (R07)

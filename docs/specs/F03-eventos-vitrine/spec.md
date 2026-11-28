@@ -31,9 +31,9 @@ O organizador cria, edita e publica os próprios eventos em uma página de gest�
 3. **Data de início no futuro.** Campo `datetime-local`, interpretado no fuso da aplicação. A validação `starts_at > Time.current` roda nos contextos `create` e `:edit`; o `update` do controller salva com `context: :edit`, então editar qualquer campo de um evento cuja data já passou é rejeitado. `publish!` também exige data no futuro.
 4. **Status.** `enum` em string; transição só por método: `publish!` (`draft → published`, grava `published_at`). `status` nunca vem de parâmetros de formulário. `published → cancelled` é de F07.
 5. **Edição.** Permitida em `draft` e `published` (`editable?`); em `cancelled`, o formulário não é exibido e o `PATCH` responde 422 com a mensagem **Evento cancelado não pode ser editado**. O bloqueio também é validação do model (`event.update(...)` devolve `false` quando o `status` persistido é `cancelled`), para valer em qualquer caminho de escrita. O `update` e o `publish!` rodam dentro de `event.with_lock`, como manda a arquitetura.
-6. **Isolamento (R13).** Todo acesso carrega por `Current.user.events.find_by!(public_id:)`. Evento de outro organizador, ou inexistente, resulta no mesmo 404 padrão, sem nome nem números. A lista usa `Current.user.events`.
+6. **Isolamento (R13).** Todo acesso carrega por `Current.user.events.fetch_by_public_id!` (único caminho de carga por id público; id malformado dá 404 sem consultar o banco). Evento de outro organizador, ou inexistente, resulta no mesmo 404 padrão, sem nome nem números. A lista usa `Current.user.events`.
 7. **Página de gestão (`show`).** Mostra nome, status (Rascunho, Publicado, Cancelado), o formulário de edição na própria página, o botão **Publicar** (só em rascunho) e renderiza, nesta ordem, `_dashboard`, `_check_in` e `_cancellation`. Erros de validação reexibem a página com 422.
-8. **Vitrine.** `Event.on_sale` ordenado por `starts_at`; cada item mostra nome, data e hora, local e preço, com link para a página pública. Sem eventos: **Nenhum evento disponível**.
+8. **Vitrine.** `Event.on_sale.upcoming` (publicados que ainda não começaram) ordenado por `starts_at`; cada item mostra nome, data e hora, local e preço, com link para a página pública. Sem eventos: **Nenhum evento disponível**.
 9. **Página pública.** Só para evento `on_sale`; rascunho, cancelado ou inexistente respondem 404. Mostra os dados do evento e renderiza `events/_purchase`.
 10. **Tetos de validação.** `capacity <= 100_000` e `price_cents <= 100_000_000`, validados no model junto com R01.
 11. **Restrições no banco.** `CHECK (capacity >= 1)`, `CHECK (price_cents > 0)`, `CHECK` dos valores de `status`, `NOT NULL` nos campos obrigatórios, FK para `users`.
@@ -51,7 +51,7 @@ O organizador cria, edita e publica os próprios eventos em uma página de gest�
 - Publicar evento já publicado ou cancelado: sem efeito, com mensagem de erro; nunca volta a rascunho.
 - `PATCH` enviando `event[status]` ou `event[organizer_id]`: ignorado.
 - Participante ou visitante em qualquer rota `/organizer/events...`: guarda de F02 (404 ou login).
-- Evento publicado cuja data passou continua na vitrine (o brief não pede para retirá-lo).
+- Evento publicado cuja data passou sai da listagem da vitrine, mas a página pública continua respondendo (ver `docs/pontos-em-aberto.md`).
 
 ## Fora de escopo da feature
 

@@ -125,6 +125,7 @@ class EventTest < ActiveSupport::TestCase
   { "0" => "deve ser maior que zero", "0,00" => "deve ser maior que zero", "-5" => "deve ser maior que zero",
     "abc" => "não é válido", "10,999" => "não é válido", "1,234.56" => "não é válido",
     "99999999999" => "deve ser no máximo R$ 1.000.000,00", "1.000.000,01" => "deve ser no máximo R$ 1.000.000,00",
+    "1234567890123456" => "não é válido", "0000000000000001,00" => "não é válido",
     "" => "não pode ficar em branco" }.each do |text, message|
     test "price #{text.inspect} is rejected" do
       event = build(price: text)
@@ -137,6 +138,14 @@ class EventTest < ActiveSupport::TestCase
   test "price is shown back as typed and stored price as 100,00" do
     assert_equal "abc", build(price: "abc").price
     assert_equal "1.234,56", users(:organizer).events.new(price_cents: 123_456).price
+  end
+
+  test "form input that is not a hash counts as an empty form" do
+    event = users(:organizer).events.new
+    event.form_input = "abc"
+
+    assert_not event.valid?
+    %i[name starts_at venue capacity price].each { |field| assert event.errors[field].any?, field }
   end
 
   test "status and organizer are not form fields" do
@@ -217,9 +226,68 @@ class EventTest < ActiveSupport::TestCase
     assert event.reload.draft?
   end
 
-  test "find_by_public_id! rejects malformed ids without querying" do
-    assert_raises(ActiveRecord::RecordNotFound) { Event.find_by_public_id!("evt_\0abcdefghi") }
-    assert_raises(ActiveRecord::RecordNotFound) { Event.find_by_public_id!("1") }
+  test "fetch_by_public_id! loads through relations" do
+    event = create_event(status: "published")
+    draft = create_event
+
+    assert_equal event, Event.fetch_by_public_id!(event.public_id)
+    assert_equal event, users(:organizer).events.fetch_by_public_id!(event.public_id)
+    assert_equal event, Event.on_sale.fetch_by_public_id!(event.public_id)
+    assert_raises(ActiveRecord::RecordNotFound) { Event.on_sale.fetch_by_public_id!(draft.public_id) }
+    assert_raises(ActiveRecord::RecordNotFound) { Event.fetch_by_public_id!("evt_aaaaaaaaaa") }
+  end
+
+  test "fetch_by_public_id! rejects malformed ids without querying" do
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] unless payload[:name] == "SCHEMA" }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      [ "evt_\0abcdefghi", "1", "EVT_AAAAAAAAAA", nil, 1, [ "evt_aaaaaaaaaa" ], { id: 1 } ].each do |id|
+        assert_raises(ActiveRecord::RecordNotFound) { Event.fetch_by_public_id!(id) }
+      end
+    end
+    assert_empty queries
+  end
+
+  { %w[draft cancelled] => false, %w[published draft] => false, %w[cancelled published] => false,
+    %w[cancelled draft] => false, %w[draft published] => true, %w[published cancelled] => true }.each do |(from, to), allowed|
+    test "status update #{from} -> #{to} is #{allowed ? "allowed" : "rejected"}" do
+      event = create_event(status: from, cancelled_at: (Time.current if from == "cancelled"))
+
+      assert_equal allowed, event.update(status: to)
+      assert_equal (allowed ? to : from), event.reload.status
+      assert event.errors[:status].any? unless allowed
+    end
+  end
+
+  test "events can be created directly in any status" do
+    %w[draft published cancelled].each { |status| assert create_event(status:).persisted? }
+  end
+
+  test "cancelling contract: one write under the lock works for a published event that already started" do
+    event = create_event(status: "published")
+    event.update_columns(starts_at: 1.hour.ago)
+
+    cancelled = event.with_lock do
+      next false unless event.published?
+
+      event.update(status: "cancelled", cancelled_at: Time.current)
+    end
+
+    assert cancelled, event.errors.full_messages.to_sentence
+    assert event.reload.cancelled?
+    assert_not_nil event.cancelled_at
+    assert_not event.update(cancelled_at: Time.current)
+  end
+
+  test "upcoming keeps only events that have not started" do
+    future = create_event(status: "published", starts_at: Time.zone.local(2030, 1, 10, 20, 0))
+
+    travel_to(Time.zone.local(2030, 1, 10, 19, 59)) { assert_includes Event.on_sale.upcoming, future }
+    travel_to(Time.zone.local(2030, 1, 10, 20, 0)) do
+      assert_not_includes Event.on_sale.upcoming, future
+      assert_includes Event.on_sale, future
+    end
   end
 
   test "database rejects capacity below 1 and price not positive" do

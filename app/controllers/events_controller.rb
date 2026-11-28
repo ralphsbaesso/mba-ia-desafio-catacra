@@ -4,7 +4,7 @@ class EventsController < ApplicationController
   allow_unauthenticated_access
 
   def index
-    @events = Event.on_sale.upcoming.order(:starts_at, :id)
+    @events = Event.on_sale.upcoming.with_seat_counts.order(:starts_at, :id)
   end
 
   def show

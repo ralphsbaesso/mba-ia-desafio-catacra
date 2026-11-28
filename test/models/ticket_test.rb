@@ -1,0 +1,101 @@
+require "test_helper"
+
+class TicketTest < ActiveSupport::TestCase
+  setup do
+    @event = create_event(capacity: 10)
+  end
+
+  test "new ticket gets a public id, a code and starts pending" do
+    ticket = Ticket.create!(event: @event, buyer_email: "a@example.com", channel: "storefront", price_cents: 100,
+                            card_last4: "0001")
+
+    assert ticket.pending?
+    assert_match(/\Atkt_[a-z0-9]{10}\z/, ticket.public_id)
+    assert_match(/\A[A-HJ-NP-Z2-9]{8}\z/, ticket.code)
+  end
+
+  test "status enum has predicates, scopes and Portuguese labels" do
+    labels = %w[pending confirmed declined cancelled refunded].to_h do |status|
+      ticket = create_ticket(event: @event, status:)
+      assert ticket.public_send("#{status}?")
+      assert_includes Ticket.public_send(status), ticket
+      [ status, ticket.status_label ]
+    end
+
+    assert_equal({ "pending" => "pendente", "confirmed" => "confirmado", "declined" => "recusado",
+                   "cancelled" => "cancelado", "refunded" => "estornado" }, labels)
+    assert_equal Ticket::STATUS_LABELS, labels
+  end
+
+  test "validations" do
+    ticket = Ticket.new(event: @event, buyer_email: "", channel: "fax", price_cents: 0, card_last4: "12a4", code: "abc")
+
+    assert_not ticket.valid?
+    assert ticket.errors.of_kind?(:buyer_email, :blank)
+    assert ticket.errors.of_kind?(:channel, :inclusion)
+    assert ticket.errors.of_kind?(:price_cents, :greater_than)
+    assert ticket.errors.of_kind?(:card_last4, :invalid)
+    assert ticket.errors.of_kind?(:code, :invalid)
+    assert Ticket.new(status: "lost").tap(&:valid?).errors.of_kind?(:status, :inclusion)
+  end
+
+  test "code and public id are unique in the database" do
+    first = create_ticket(event: @event)
+    copy = Ticket.new(event: @event, buyer_email: "b@example.com", channel: "partner", price_cents: 100, card_last4: "0002",
+                      code: first.code, public_id: Ticket.generate_public_id)
+    assert_raises(ActiveRecord::RecordNotUnique) { copy.save!(validate: false) }
+
+    copy = Ticket.new(event: @event, buyer_email: "b@example.com", channel: "partner", price_cents: 100, card_last4: "0002",
+                      public_id: first.public_id, code: "ZZZZ2222")
+    assert_raises(ActiveRecord::RecordNotUnique) { copy.save!(validate: false) }
+  end
+
+  test "database rejects unknown status and channel" do
+    ticket = create_ticket(event: @event)
+
+    assert_raises(ActiveRecord::StatementInvalid) { ticket.update_columns(status: "lost") }
+    assert_raises(ActiveRecord::StatementInvalid) { Ticket.where(id: ticket.id).update_all(channel: "fax") }
+  end
+
+  test "create_with_unique_identifiers! draws a new code after a collision" do
+    taken = create_ticket(event: @event).code
+    codes = [ taken, taken, "NEWCODE2" ]
+
+    ticket = with_stubbed(Ticket, :generate_code, -> { codes.shift }) do
+      Ticket.create_with_unique_identifiers!(event: @event, buyer_email: "c@example.com", channel: "storefront",
+                                             price_cents: 100, card_last4: "0001")
+    end
+
+    assert_equal "NEWCODE2", ticket.code
+    assert ticket.persisted?
+  end
+
+  test "create_with_unique_identifiers! gives up after five collisions" do
+    taken = create_ticket(event: @event).code
+
+    with_stubbed(Ticket, :generate_code, -> { taken }) do
+      assert_raises(ActiveRecord::RecordNotUnique) do
+        Ticket.create_with_unique_identifiers!(event: @event, buyer_email: "c@example.com", channel: "storefront",
+                                               price_cents: 100, card_last4: "0001")
+      end
+    end
+    assert_equal 1, @event.tickets.count
+  end
+
+  test "checked_in? follows checked_in_at" do
+    assert_not create_ticket(event: @event).checked_in?
+    assert create_ticket(event: @event, checked_in_at: Time.current).checked_in?
+  end
+
+  test "builder accepts the documented attributes" do
+    user = create_participant
+    ticket = create_ticket(event: @event, status: "pending", price_cents: 4_321, code: "ABCD2345", buyer_email: "x@example.com",
+                           channel: "partner", user:, checked_in_at: Time.zone.local(2030, 1, 1))
+
+    assert_equal [ 4_321, "ABCD2345", "x@example.com", "partner", user, "pending" ],
+                 [ ticket.price_cents, ticket.code, ticket.buyer_email, ticket.channel, ticket.user, ticket.status ]
+    assert ticket.checked_in?
+    assert_includes user.tickets, ticket
+    assert_includes @event.tickets, ticket
+  end
+end

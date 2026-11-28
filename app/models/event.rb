@@ -4,6 +4,9 @@
 # Form input goes through #form_input= (create) or #update_from_form (edit), which
 # accept only the form fields and treat values that are not text as invalid.
 # Edits validate in the +:edit+ context, so the start date must still be in the future.
+#
+# R05 lives here and only here: #seats_occupied, #seats_available and the
+# Event.with_seat_counts scope used by listings.
 class Event < ApplicationRecord
   PUBLIC_ID_FORMAT = /\Aevt_[a-z0-9]{10}\z/
   FORM_FIELDS = %w[name starts_at venue capacity price].freeze
@@ -22,11 +25,18 @@ class Event < ApplicationRecord
   LOCAL_DATETIME = /\A(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\z/
 
   belongs_to :organizer, class_name: "User", inverse_of: :events
+  has_many :tickets, dependent: :restrict_with_exception
 
   enum :status, { draft: "draft", published: "published", cancelled: "cancelled" }, default: :draft, validate: true
 
   scope :on_sale, -> { published }
   scope :upcoming, -> { where(arel_table[:starts_at].gt(Time.current)) }
+  # Loads the occupied seat count of each event in the same query (no N+1);
+  # #seats_occupied and #seats_available then use it.
+  scope :with_seat_counts, lambda {
+    occupied = Ticket.occupying.where(Ticket.arel_table[:event_id].eq(arel_table[:id])).select(Arel.star.count)
+    select(arel_table[Arel.star], "(#{occupied.to_sql}) AS seats_occupied_count")
+  }
 
   before_validation :assign_public_id, on: :create
 
@@ -42,6 +52,7 @@ class Event < ApplicationRecord
   validate :cancelled_event_is_frozen
   validate :status_transition_allowed
   validate :form_values_are_text
+  validate :capacity_covers_occupied_seats
 
   # The only way to load an event by public id; works on relations
   # (Current.user.events, Event.on_sale). Anything that is not a well-formed id
@@ -72,6 +83,23 @@ class Event < ApplicationRecord
 
   def to_param
     public_id
+  end
+
+  # Pending plus confirmed tickets (R05). A fresh COUNT unless the event was
+  # loaded through Event.with_seat_counts; under the row lock (with_lock reloads
+  # the record) it is always a fresh COUNT.
+  def seats_occupied
+    return self[:seats_occupied_count].to_i if has_attribute?(:seats_occupied_count)
+    return 0 if new_record?
+
+    tickets.occupying.count
+  end
+
+  # Capacity minus occupied seats; zero for a cancelled event (R05).
+  def seats_available
+    return 0 if cancelled?
+
+    [ capacity.to_i - seats_occupied, 0 ].max
   end
 
   def editable?
@@ -201,6 +229,14 @@ class Event < ApplicationRecord
 
       from, to = [ status_in_database, status ].map { |value| STATUS_LABELS.fetch(value.to_s, value.to_s) }
       errors.add(:status, "não pode passar de #{from} para #{to}")
+    end
+
+    # R03: capacity never drops below the occupied seats. Edits run under the
+    # row lock (#update_from_form), so no purchase slips in between.
+    def capacity_covers_occupied_seats
+      return unless persisted? && capacity_changed? && capacity.is_a?(Integer)
+
+      errors.add(:capacity, "não pode ser menor que as vagas ocupadas") if capacity < seats_occupied
     end
 
     def form_values_are_text

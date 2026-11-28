@@ -25,6 +25,8 @@
         <% if authenticated? %>
           <% if Current.user.organizer? %>
             <%= link_to "Área do organizador", organizer_root_path %>
+          <% else %>
+            <%= link_to "Meus ingressos", tickets_path %>
           <% end %>
           <span class="nav-user"><%= Current.user.name %></span>
           <%= button_to "Sair", session_path, method: :delete, class: "nav-button", form_class: "nav-form" %>

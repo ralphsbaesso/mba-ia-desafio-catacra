@@ -1,0 +1,29 @@
+<% content_for :title, "Meus ingressos · Catraca" %>
+
+<h1>Meus ingressos</h1>
+
+<% if @tickets.any? %>
+  <table class="tickets">
+    <thead>
+      <tr>
+        <th scope="col">Evento</th>
+        <th scope="col">Data</th>
+        <th scope="col">Status</th>
+        <th scope="col">Código</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @tickets.each do |ticket| %>
+        <tr id="<%= ticket.public_id %>" class="ticket">
+          <td class="ticket-event"><%= ticket.event.name %></td>
+          <td><%= event_starts_at(ticket.event.starts_at) %></td>
+          <td class="ticket-status ticket-status-<%= ticket.status %>"><%= ticket.status_label %></td>
+          <td><code class="ticket-code"><%= ticket.code %></code></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <p class="hint">Ingressos pendentes aguardam a resposta do pagamento: recarregue a página para ver o status novo.</p>
+<% else %>
+  <p>Você ainda não comprou ingressos.</p>
+<% end %>

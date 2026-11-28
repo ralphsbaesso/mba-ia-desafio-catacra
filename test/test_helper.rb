@@ -9,6 +9,9 @@ require_relative "../config/environment"
 require "rails/test_help"
 require_relative "test_helpers/session_test_helper"
 require_relative "test_helpers/rendering_test_helper"
+# Shared builders (F04) and per-feature helpers (test/support/<feature>_helpers.rb);
+# each file includes its module where it is needed.
+Dir[File.join(__dir__, "support", "**", "*.rb")].sort.each { |file| require file }
 
 module ActiveSupport
   class TestCase

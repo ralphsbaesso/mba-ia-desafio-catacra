@@ -10,6 +10,11 @@
         <h3><%= link_to event.name, event_path(event) %></h3>
         <p><%= event_starts_at(event.starts_at) %> · <%= event.venue %></p>
         <p class="event-price"><%= format_brl(event.price_cents) %></p>
+        <% if event.seats_available.positive? %>
+          <p class="event-seats">Vagas disponíveis: <%= event.seats_available %></p>
+        <% else %>
+          <p class="event-seats sold-out">Ingressos esgotados</p>
+        <% end %>
       </li>
     <% end %>
   </ul>

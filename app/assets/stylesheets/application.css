@@ -163,3 +163,25 @@ body {
   padding: 0.5rem;
   text-align: left;
 }
+
+.tickets {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.tickets th,
+.tickets td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0.5rem;
+  text-align: left;
+}
+
+.purchase {
+  border-top: 1px solid #e5e7eb;
+  margin-top: 1.5rem;
+}
+
+.sold-out {
+  color: #b91c1c;
+  font-weight: 700;
+}

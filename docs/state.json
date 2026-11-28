@@ -22,27 +22,27 @@
     },
     "F05": {
       "name": "API de parceiros",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F05-api-parceiros/relatorios/2026-11-28-0307-f643681.md"
     },
     "F06": {
       "name": "Check-in",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F06-check-in/relatorios/2026-11-28-0256-0ddb7fb.md"
     },
     "F07": {
       "name": "Cancelamento de evento",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F07-cancelamento/relatorios/2026-11-28-0300-8ee7e64.md"
     },
     "F08": {
       "name": "Painel do evento",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F08-painel/relatorios/2026-11-28-0257-f098554.md"
     },
     "F09": {
       "name": "Integração e fluxo do avaliador",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     }
   }

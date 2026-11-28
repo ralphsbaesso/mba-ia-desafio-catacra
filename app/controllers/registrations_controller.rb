@@ -10,7 +10,7 @@ class RegistrationsController < ApplicationController
     # Self sign-up always creates a participant: role is never read from params.
     @user = User.new(registration_params.merge(role: "participant"))
 
-    if @user.save
+    if save_user
       start_new_session_for @user
       redirect_to root_path, notice: "Conta criada. Boas-vindas, #{@user.name}!"
     else
@@ -19,6 +19,14 @@ class RegistrationsController < ApplicationController
   end
 
   private
+    # The unique index catches a concurrent sign-up that passed the uniqueness validation.
+    def save_user
+      @user.save
+    rescue ActiveRecord::RecordNotUnique
+      @user.errors.add(:email_address, :taken)
+      false
+    end
+
     def registration_params
       params.expect(user: %i[name email_address password])
     end

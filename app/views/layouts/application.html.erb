@@ -36,7 +36,7 @@
     </header>
 
     <main class="content">
-      <% flash.each do |type, message| %>
+      <% flash.to_hash.slice("notice", "alert").each do |type, message| %>
         <div class="flash flash-<%= type %>" role="<%= type.to_s == "alert" ? "alert" : "status" %>"><%= message %></div>
       <% end %>
 

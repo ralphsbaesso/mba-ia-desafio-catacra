@@ -70,6 +70,27 @@ class RegistrationTest < ActionDispatch::IntegrationTest
     assert_select "#user_email_address_error", /já está em uso/
   end
 
+  test "unique index violation from a concurrent sign-up becomes a field error" do
+    User.define_method(:save) { |*| raise ActiveRecord::RecordNotUnique, "duplicate key" }
+    begin
+      assert_no_difference -> { User.count } do
+        register
+      end
+    ensure
+      User.remove_method(:save)
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "#user_email_address_error", /já está em uso/
+    assert_nil cookies[:session_id]
+  end
+
+  test "short password message agrees in gender" do
+    register(password: "1234567")
+
+    assert_select "#user_password_error", "Senha é muito curta (mínimo: 8 caracteres)"
+  end
+
   test "logged-in user is redirected away from the sign-up page" do
     sign_in_as users(:participant)
 

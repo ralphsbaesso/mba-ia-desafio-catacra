@@ -1,6 +1,8 @@
 module Authentication
   extend ActiveSupport::Concern
 
+  SESSION_TTL = 30.days
+
   included do
     before_action :require_authentication
     helper_method :authenticated?
@@ -26,16 +28,12 @@ module Authentication
     end
 
     def find_session_by_cookie
-      Session.find_by(id: cookies.signed[:session_id]) if cookies.signed[:session_id]
+      Session.find_by(id: cookies.signed[:session_id], created_at: SESSION_TTL.ago..) if cookies.signed[:session_id]
     end
 
     def request_authentication
       session[:return_to_after_authenticating] = request.url
-      redirect_to new_session_path
-    end
-
-    def after_authentication_url
-      session.delete(:return_to_after_authenticating) || root_url
+      redirect_to new_session_path, alert: "Entre para continuar."
     end
 
     def redirect_if_authenticated
@@ -43,9 +41,14 @@ module Authentication
     end
 
     def start_new_session_for(user)
+      # Fresh Rails session on login (prevents fixation), keeping only the return path.
+      return_to = session[:return_to_after_authenticating]
+      reset_session
+      session[:return_to_after_authenticating] = return_to if return_to
+
       user.sessions.create!(user_agent: request.user_agent, ip_address: request.remote_ip).tap do |session|
         Current.session = session
-        cookies.signed.permanent[:session_id] = { value: session.id, httponly: true, same_site: :lax }
+        cookies.signed[:session_id] = { value: session.id, httponly: true, same_site: :lax, expires: SESSION_TTL }
       end
     end
 

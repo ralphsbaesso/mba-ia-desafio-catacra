@@ -62,6 +62,79 @@ class SessionTest < ActionDispatch::IntegrationTest
     assert_select ".flash-alert", "E-mail ou senha inválidos"
   end
 
+  {
+    "missing password" => { email_address: "paula@example.com" },
+    "missing email" => { password: "password123" },
+    "blank fields" => { email_address: "", password: "" },
+    "array password" => { email_address: "paula@example.com", password: [ "x" ] },
+    "hash email" => { email_address: { a: "paula@example.com" }, password: "password123" }
+  }.each do |description, params|
+    test "#{description} is an invalid credential" do
+      post session_path, params: params
+
+      assert_redirected_to new_session_path
+      assert_nil cookies[:session_id]
+      follow_redirect!
+      assert_select ".flash-alert", "E-mail ou senha inválidos"
+    end
+  end
+
+  test "failed login keeps the typed email out of the URL and in the form" do
+    log_in "paula@example.com", "errada"
+
+    assert_equal "http://www.example.com/session/new", response.location
+    follow_redirect!
+    assert_select "input[name=email_address][value=?]", "paula@example.com"
+    assert_select ".flash", count: 1
+  end
+
+  test "visitor sent to the login page is told to log in" do
+    get organizer_root_path
+
+    assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select ".flash-alert", "Entre para continuar."
+  end
+
+  test "login resets the Rails session" do
+    get organizer_root_path
+    old_session_id = session.id
+
+    log_in "paula@example.com"
+
+    assert_not_equal old_session_id, session.id
+    assert_redirected_to "http://www.example.com/organizer"
+  end
+
+  test "session cookie expires in 30 days" do
+    log_in "paula@example.com"
+
+    cookie = Array(response.headers["Set-Cookie"]).flat_map { |header| header.split("\n") }.grep(/\Asession_id=/).first
+    expires = Time.httpdate(cookie[/expires=([^;]+)/i, 1])
+    assert_in_delta 30.days.from_now, expires, 1.minute
+  end
+
+  test "sessions older than 30 days are ignored" do
+    log_in "paula@example.com"
+
+    travel_to 31.days.from_now do
+      get root_path
+      assert_select "nav a", "Entrar"
+
+      get organizer_root_path
+      assert_redirected_to new_session_path
+    end
+  end
+
+  test "sessions younger than 30 days are kept" do
+    log_in "paula@example.com"
+
+    travel_to 29.days.from_now do
+      get root_path
+      assert_select "nav", text: /Paula Participante/
+    end
+  end
+
   test "logout destroys the session" do
     log_in "paula@example.com"
 

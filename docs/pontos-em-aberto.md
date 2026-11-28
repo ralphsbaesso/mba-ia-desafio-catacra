@@ -6,6 +6,8 @@ Dúvidas, desvios da spec e decisões tomadas durante a implementação, uma se�
 
 As decisões abaixo foram tomadas pelos agentes sem consulta e são as que mais merecem uma conferência:
 
+> **Revisão de 28/11/2026:** o dono do projeto reviu as 11 decisões deste resumo, uma a uma, e manteve todas como estão. Nenhuma mudança de código decorreu da revisão.
+
 1. **Limite de login elevado (F02):** `rate_limit` de 100 tentativas a cada 3 minutos, só para não barrar o avaliador, que faz todos os logins do mesmo IP. Fora do ambiente local deveria voltar a algo perto de 10.
 2. **Organizador sempre cai na lista de eventos depois do login (F02):** quem entra a partir de um link para uma página de gestão vai para `/organizer/events`, não para a página pedida; só participante volta para a página de origem.
 3. **Evento que já começou (F03, F04):** sai da listagem da vitrine, mas continua vendendo pela página pública e pela API (leitura literal de R02: à venda é estar publicado) e não pode mais ser editado (R01 exige data no futuro ao editar); o cancelamento continua permitido.

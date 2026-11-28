@@ -2,7 +2,7 @@
 <% if event.cancelled? %>
   <section class="event-cancellation" aria-labelledby="event-cancellation-title">
     <h2 id="event-cancellation-title">Cancelamento</h2>
-    <p class="flash flash-alert" role="status">Este evento foi cancelado<% if event.cancelled_at %> em <%= event_starts_at(event.cancelled_at) %><% end %>.</p>
+    <p class="flash flash-alert">Este evento foi cancelado<% if event.cancelled_at %> em <%= l(event.cancelled_at, format: "%d/%m/%Y às %H:%M") %><% end %>.</p>
   </section>
 <% elsif event.published? %>
   <section class="event-cancellation" aria-labelledby="event-cancellation-title">

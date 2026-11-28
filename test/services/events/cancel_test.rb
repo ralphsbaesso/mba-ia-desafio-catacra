@@ -80,7 +80,8 @@ class Events::CancelTest < ActiveSupport::TestCase
 
     result = Events::Cancel.call(@event)
 
-    assert_equal :not_cancellable, result.error
+    assert_not result.success?
+    assert_equal :already_cancelled, result.error
     assert_equal cancelled_at, @event.reload.cancelled_at
     assert late.reload.confirmed?
   end
@@ -89,7 +90,7 @@ class Events::CancelTest < ActiveSupport::TestCase
     stale = Event.find(@event.id)
     Events::Cancel.call(@event)
 
-    assert_equal :not_cancellable, Events::Cancel.call(stale).error
+    assert_equal :already_cancelled, Events::Cancel.call(stale).error
   end
 
   test "a cancelled event cannot be edited, published or reverted" do

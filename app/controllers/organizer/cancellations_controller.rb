@@ -5,10 +5,13 @@ module Organizer
     def create
       event = Current.user.events.fetch_by_public_id!(params[:event_public_id])
 
-      if Events::Cancel.call(event).success?
+      case Events::Cancel.call(event).error
+      when nil
         redirect_to organizer_event_path(event), notice: "Este evento foi cancelado.", status: :see_other
+      when :already_cancelled
+        redirect_to organizer_event_path(event), notice: "Este evento já foi cancelado.", status: :see_other
       else
-        redirect_to organizer_event_path(event), alert: "Este evento não pode ser cancelado.", status: :see_other
+        redirect_to organizer_event_path(event), alert: "Só é possível cancelar um evento publicado.", status: :see_other
       end
     end
   end

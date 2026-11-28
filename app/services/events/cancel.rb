@@ -13,10 +13,13 @@ module Events
   # pending ticket confirmed just before step 1 is still caught by step 2. A late
   # gateway answer only touches pending tickets, so it changes nothing afterwards.
   #
-  # The event passed in is reloaded first, so unsaved changes on it are dropped.
+  # The event must be persisted: it is reloaded first, so unsaved changes on the
+  # caller's copy are dropped.
   #
-  # Returns a Result with success? and error (:not_cancellable for a draft or an
-  # already cancelled event, in which case nothing is written).
+  # Returns a Result with success? and error, and writes nothing on failure:
+  #
+  # - :already_cancelled  the event is already cancelled (double click, stale tab)
+  # - :not_cancellable    the event is a draft
   class Cancel
     Result = Data.define(:error) do
       def success?
@@ -36,6 +39,7 @@ module Events
       # Unsaved changes on the caller's copy (a failed update, for example) are
       # discarded: with_lock refuses a dirty record and they must never be saved.
       @event.reload.with_lock do
+        next Result.new(error: :already_cancelled) if @event.cancelled?
         next Result.new(error: :not_cancellable) unless @event.published?
 
         @event.update!(status: "cancelled", cancelled_at: Time.current)

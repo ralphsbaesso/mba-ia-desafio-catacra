@@ -57,7 +57,8 @@ class Organizer::CancellationsTest < ActionDispatch::IntegrationTest
     post organizer_event_cancellation_path(@event)
     assert_redirected_to organizer_event_path(@event)
     follow_redirect!
-    assert_select ".flash-alert", /Este evento não pode ser cancelado/
+    assert_select ".flash-notice", "Este evento já foi cancelado."
+    assert_select ".flash-alert", text: /não pode ser cancelado|Só é possível/, count: 0
 
     @event.reload
     assert @event.cancelled?
@@ -72,7 +73,8 @@ class Organizer::CancellationsTest < ActionDispatch::IntegrationTest
     post organizer_event_cancellation_path(draft)
 
     assert_redirected_to organizer_event_path(draft)
-    assert_equal "Este evento não pode ser cancelado.", flash[:alert]
+    assert_equal "Só é possível cancelar um evento publicado.", flash[:alert]
+    assert_nil flash[:notice]
     assert draft.reload.draft?
   end
 

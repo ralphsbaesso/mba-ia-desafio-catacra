@@ -19,6 +19,9 @@ class Events::CancelConcurrencyTest < ActiveSupport::TestCase
     User.where(id: @organizer.id).delete_all
   end
 
+  # Proves the absence of an invalid end state (no pending or confirmed ticket
+  # in a cancelled event, no purchase accepted after the cancellation) whatever
+  # the interleaving; it does not force or assert any particular interleaving.
   test "cancellation racing purchases leaves no pending or confirmed ticket and accepts no later purchase" do
     assert_operator ActiveRecord::Base.connection_pool.size, :>=, PURCHASES + 2
 
@@ -51,15 +54,52 @@ class Events::CancelConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
-  test "two simultaneous cancellations: one succeeds, the other is not cancellable" do
+  test "two simultaneous cancellations: one succeeds, the other finds it already cancelled" do
     event = create_event(organizer: @organizer)
     @event_ids << event.id
     ticket = create_ticket(event:, status: "confirmed")
 
     results = run_simultaneously(2) { Events::Cancel.call(Event.find(event.id)) }
 
-    assert_equal [ nil, :not_cancellable ], results.map(&:error).sort_by(&:to_s)
+    assert_equal [ nil, :already_cancelled ], results.map(&:error).sort_by(&:to_s)
     assert event.reload.cancelled?
     assert ticket.reload.refunded?
+  end
+
+  # GatewayResponseJob does not take the event lock: whichever side wins each
+  # ticket, pending -> cancelled first and confirmed -> refunded second leave
+  # nothing pending or confirmed.
+  test "cancellation racing approving gateway answers ends with every ticket cancelled or refunded" do
+    ROUNDS.times do |round|
+      event = create_event(organizer: @organizer, capacity: 100)
+      @event_ids << event.id
+      tickets = Array.new(PURCHASES) { create_ticket(event:, status: "pending") }
+
+      results = run_simultaneously(PURCHASES + 1) do |index|
+        index == PURCHASES ? Events::Cancel.call(Event.find(event.id)) : GatewayResponseJob.perform_now(tickets[index].id, true)
+      end
+
+      assert results.last.success?, "round #{round + 1}"
+      statuses = event.tickets.pluck(:status)
+      assert_equal PURCHASES, statuses.size
+      assert_empty statuses - %w[cancelled refunded], "round #{round + 1}: #{statuses.tally}"
+    end
+  end
+
+  test "cancellation racing the stale pending sweep ends with every ticket cancelled or declined" do
+    ROUNDS.times do |round|
+      event = create_event(organizer: @organizer, capacity: 100)
+      @event_ids << event.id
+      Array.new(PURCHASES) { create_ticket(event:, status: "pending", created_at: 1.hour.ago) }
+
+      results = run_simultaneously(3) do |index|
+        index.zero? ? Events::Cancel.call(Event.find(event.id)) : Ticket.decline_stale_pending!
+      end
+
+      assert results.first.success?, "round #{round + 1}"
+      statuses = event.tickets.pluck(:status)
+      assert_equal PURCHASES, statuses.size
+      assert_empty statuses - %w[cancelled declined], "round #{round + 1}: #{statuses.tally}"
+    end
   end
 end

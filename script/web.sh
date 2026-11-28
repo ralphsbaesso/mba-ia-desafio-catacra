@@ -6,6 +6,7 @@
 #   web_status JAR PATH                   prints only the HTTP status (no redirects)
 #   web_post  JAR FORM_PAGE PATH [field=value ...]
 #                                         prints the HTTP status, saves the body in $JAR.body
+#                                         and the response headers (Location included) in $JAR.headers
 #
 # JAR is a cookie file (one browser session). The CSRF token is read from the
 # csrf-token meta tag of the form page, fetched with the same cookie file.
@@ -28,12 +29,12 @@ web_post() {
   for field in "$@"; do
     args+=(--data-urlencode "$field")
   done
-  curl -s -o "$jar.body" -w '%{http_code}\n' -b "$jar" -c "$jar" "${args[@]}" "$WEB$path"
+  curl -s -o "$jar.body" -D "$jar.headers" -w '%{http_code}\n' -b "$jar" -c "$jar" "${args[@]}" "$WEB$path"
 }
 
 web_login() {
   local jar=$1 email=$2 password=$3
-  rm -f "$jar" "$jar.body"
+  rm -f "$jar" "$jar.body" "$jar.headers"
   web_post "$jar" /session/new /session "email_address=$email" "password=$password"
 }
 

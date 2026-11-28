@@ -103,3 +103,63 @@ body {
   color: #555;
   margin: 0;
 }
+
+.button {
+  display: inline-block;
+  background: #1f2937;
+  border: 0;
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.4rem 0.9rem;
+  text-decoration: none;
+}
+
+.event-list {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.event-card {
+  border: 1px solid #d1d5db;
+  border-radius: 4px;
+  padding: 0.75rem 1rem;
+}
+
+.event-card h3,
+.event-card p {
+  margin: 0.25rem 0;
+}
+
+.event-price {
+  font-weight: 700;
+}
+
+.event-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+}
+
+.event-details dt {
+  font-weight: 600;
+}
+
+.event-details dd {
+  margin: 0;
+}
+
+.events-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.events-table th,
+.events-table td {
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0.5rem;
+  text-align: left;
+}

@@ -4,15 +4,30 @@ pt-BR:
       user:
         one: Usuário
         other: Usuários
+      event:
+        one: Evento
+        other: Eventos
     attributes:
       user:
         name: Nome
         email_address: E-mail
         password: Senha
         role: Papel
+      event:
+        name: Nome
+        starts_at: Data de início
+        venue: Local
+        capacity: Lotação
+        price: Preço
+        price_cents: Preço
+        status: Status
     errors:
       models:
         user:
           attributes:
             password:
               too_short: "é muito curta (mínimo: %{count} caracteres)"
+        event:
+          attributes:
+            starts_at:
+              invalid: "não é válida"

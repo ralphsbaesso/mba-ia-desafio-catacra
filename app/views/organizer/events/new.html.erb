@@ -1,0 +1,7 @@
+<% content_for :title, "Novo evento · Catraca" %>
+
+<h1>Novo evento</h1>
+
+<%= render "organizer/events/form", event: @event, url: organizer_events_path, method: :post, submit: "Criar evento" %>
+
+<p><%= link_to "Voltar para meus eventos", organizer_events_path %></p>

@@ -1,0 +1,30 @@
+<% content_for :title, "Meus eventos · Catraca" %>
+
+<h1>Meus eventos</h1>
+
+<p><%= link_to "Novo evento", new_organizer_event_path, class: "button" %></p>
+
+<% if @events.any? %>
+  <table class="events-table">
+    <thead>
+      <tr>
+        <th scope="col">Evento</th>
+        <th scope="col">Data e hora</th>
+        <th scope="col">Local</th>
+        <th scope="col">Status</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @events.each do |event| %>
+        <tr id="<%= event.public_id %>">
+          <td><%= link_to event.name, organizer_event_path(event) %></td>
+          <td><%= event_starts_at(event.starts_at) %></td>
+          <td><%= event.venue %></td>
+          <td><%= event.status_label %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% else %>
+  <p>Você ainda não criou eventos.</p>
+<% end %>

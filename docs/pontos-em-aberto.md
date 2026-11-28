@@ -29,3 +29,15 @@ Desvios da spec e decisões tomadas durante a implementação, uma seção por f
 - **`rate_limit` sem teste automatizado:** o limitador usa o cache da aplicação, que nos testes é `:null_store` e é capturado na carga da classe; o limite de 100 e os 12 logins seguidos são verificados no produto no ar (I-F02-14). Os testes cobrem 12 logins seguidos sem bloqueio.
 - **`script/web.sh`:** `web_login` apaga o jar antes de entrar (sessão nova a cada chamada); `web_get` segue redirecionamentos; `web_status` não segue; `web_post` busca a página do formulário seguindo redirecionamentos para ler o token CSRF.
 - **Teste da seed:** fica em `test/integration/seed_test.rb` (nome da spec), mas é um `ActiveSupport::TestCase`, pois não faz requisição HTTP.
+
+## F03 — Eventos e vitrine
+
+- **Busca por `public_id`:** os controllers carregam por `Event.find_by_public_id!` (sobre `Current.user.events` ou `Event.on_sale`), que equivale ao `find_by!(public_id:)` da arquitetura, mas responde 404 sem consultar o banco quando o id não tem o formato `evt_` + 10 caracteres (por exemplo, `%00` na URL, que o PostgreSQL rejeitaria com 500). As features seguintes devem usar o mesmo método.
+- **Entrada do formulário:** o model lê só `name`, `starts_at`, `venue`, `capacity` e `price` (`Event#form_input=`). Campo ausente conta como vazio (inclusive no `PATCH`, que não é parcial); valor que não seja texto (array, hash) ou com byte nulo deixa o campo inválido; `event` que não seja um hash conta como formulário vazio. Tudo isso dá 422, nunca 400 ou 500.
+- **Data de início:** aceita só o formato do `datetime-local` (`AAAA-MM-DDTHH:MM`, segundos opcionais), lido no fuso da aplicação; data inexistente (31/02, 25h) é inválida em vez de ser ajustada.
+- **Preço:** além dos formatos da spec, aceita o prefixo `R$` e espaços nas pontas. `1,234.56` (padrão americano) é rejeitado. Nome e local têm no máximo 255 caracteres.
+- **`publish!`** devolve `true` ou `false` (com o erro em `errors`), em vez de levantar exceção; a falha de publicação redireciona para a página de gestão com o erro no flash `alert`.
+- **Página de gestão com erro:** o resumo (título, data, local, lotação, preço) mostra os valores gravados; o formulário mantém o que foi digitado. O erro de evento cancelado aparece num aviso (`role="alert"`) fora do formulário, que não é exibido.
+- **`GET /organizer`:** a página mínima de F02 foi removida; a ação agora só redireciona para `/organizer/events` (atrás da mesma guarda).
+- **`script/web.sh`:** `web_post` passou a gravar também os cabeçalhos da resposta em `$JAR.headers`, porque o redirecionamento do Rails 8 não tem corpo e o contrato precisa do `public_id` que está no `Location` (`grep -i '^location' /tmp/oa.headers`).
+- **Testes de 404 sem dados:** em teste, a página de depuração cita trechos do código do teste; `with_production_error_pages` (em `test/test_helpers/rendering_test_helper.rb`) desliga as exceções detalhadas para conferir a página 404 real. `rendered_partials` substitui o `assert_template`, que exigiria a gem `rails-controller-testing`.

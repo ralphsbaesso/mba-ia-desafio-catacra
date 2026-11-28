@@ -25,12 +25,13 @@ class OrganizerAccessTest < ActionDispatch::IntegrationTest
     assert_no_match "Área do organizador", response.body
   end
 
-  test "organizer sees the organizer area" do
+  test "organizer area redirects the organizer to the event list" do
     sign_in_as users(:organizer)
 
     get organizer_root_path
 
-    assert_response :success
-    assert_select "h1", "Área do organizador"
+    assert_redirected_to organizer_events_path
+    follow_redirect!
+    assert_select "h1", "Meus eventos"
   end
 end

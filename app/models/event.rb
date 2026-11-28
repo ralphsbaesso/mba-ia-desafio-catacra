@@ -1,0 +1,192 @@
+# An event created by an organizer. It is born a draft, becomes visible on the
+# storefront once published (Event.on_sale) and can later be cancelled (F07).
+#
+# Form input goes through #form_input= (create) or #update_from_form (edit), which
+# accept only the form fields and treat values that are not text as invalid.
+# Edits validate in the +:edit+ context, so the start date must still be in the future.
+class Event < ApplicationRecord
+  PUBLIC_ID_FORMAT = /\Aevt_[a-z0-9]{10}\z/
+  FORM_FIELDS = %w[name starts_at venue capacity price].freeze
+  MAX_CAPACITY = 100_000
+  MAX_PRICE_CENTS = 100_000_000
+  CANCELLED_EDIT_MESSAGE = "Evento cancelado não pode ser editado".freeze
+  STATUS_LABELS = { "draft" => "Rascunho", "published" => "Publicado", "cancelled" => "Cancelado" }.freeze
+
+  # "100", "100,00", "100.00" (up to two decimals) or "1.234,56" (dot as thousands separator).
+  PLAIN_PRICE = /\A-?\d+(?:[.,]\d{1,2})?\z/
+  GROUPED_PRICE = /\A-?\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?\z/
+  # Value of an HTML datetime-local field, read in the application time zone.
+  LOCAL_DATETIME = /\A(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,3})?)?\z/
+
+  belongs_to :organizer, class_name: "User", inverse_of: :events
+
+  enum :status, { draft: "draft", published: "published", cancelled: "cancelled" }, default: :draft, validate: true
+
+  scope :on_sale, -> { published }
+
+  before_validation :assign_public_id, on: :create
+
+  validates :name, :venue, presence: true, length: { maximum: 255 }
+  validates :starts_at, presence: true, unless: :starts_at_unparseable?
+  validates :capacity, presence: true
+  validates :capacity, numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: MAX_CAPACITY },
+                       allow_nil: true
+  validates :public_id, presence: true, format: { with: PUBLIC_ID_FORMAT }
+  validate :price_within_range
+  validate :starts_at_must_be_parseable
+  validate :starts_at_in_future, on: %i[create edit]
+  validate :cancelled_event_is_frozen
+  validate :form_values_are_text
+
+  # Loads by public id. Ids that cannot be valid (for example, with a null byte,
+  # which PostgreSQL rejects) are not found instead of reaching the database.
+  def self.find_by_public_id!(public_id)
+    raise ActiveRecord::RecordNotFound unless public_id.is_a?(String) && public_id.match?(PUBLIC_ID_FORMAT)
+
+    find_by!(public_id:)
+  end
+
+  # Price in cents from text typed in reais, or nil when the text is not a valid amount.
+  def self.parse_price_cents(text)
+    return unless text.is_a?(String)
+
+    normalized = text.strip.delete_prefix("R$").strip
+    normalized =
+      if normalized.match?(GROUPED_PRICE) then normalized.delete(".").tr(",", ".")
+      elsif normalized.match?(PLAIN_PRICE) then normalized.tr(",", ".")
+      end
+    (BigDecimal(normalized) * 100).to_i if normalized
+  end
+
+  # Formats cents as "1.234,56" (no currency unit).
+  def self.format_price(cents)
+    ActiveSupport::NumberHelper.number_to_rounded(BigDecimal(cents) / 100, precision: 2, separator: ",", delimiter: ".")
+  end
+
+  def to_param
+    public_id
+  end
+
+  def editable?
+    !cancelled?
+  end
+
+  def status_label
+    STATUS_LABELS.fetch(status)
+  end
+
+  # Price in reais for the form: what was typed, or the stored price as "100,00".
+  def price
+    return @price_input if defined?(@price_input)
+
+    self.class.format_price(price_cents) if price_cents
+  end
+
+  def price=(value)
+    @price_input = value
+    self.price_cents = self.class.parse_price_cents(value)
+  end
+
+  def starts_at=(value)
+    @starts_at_unparseable = false
+    if value.is_a?(String) && value.present?
+      parsed = parse_local_datetime(value)
+      @starts_at_unparseable = parsed.nil?
+      super(parsed)
+    else
+      super
+    end
+  end
+
+  # Assigns the form fields from raw request input. Missing fields count as blank;
+  # values that are not text (arrays, hashes) or that carry a null byte are not
+  # assigned and make the record invalid.
+  def form_input=(input)
+    input = {} unless input.respond_to?(:key?)
+    @rejected_fields = []
+    FORM_FIELDS.each do |field|
+      value = input[field]
+      if value.nil? || (value.is_a?(String) && !value.include?("\0"))
+        public_send("#{field}=", value)
+      else
+        @rejected_fields << field
+      end
+    end
+  end
+
+  # Applies a form edit under the event row lock. Returns false (with errors)
+  # when the input is invalid, the start date is not in the future or the event
+  # is cancelled.
+  def update_from_form(input)
+    with_lock do
+      self.form_input = input
+      save(context: :edit)
+    end
+  end
+
+  # draft -> published, under the event row lock. Returns false with an error
+  # on base when the event is not a draft or its start date has passed.
+  def publish!
+    with_lock do
+      errors.clear
+      if draft?
+        self.status = :published
+        self.published_at = Time.current
+        next true if save(context: :edit)
+
+        restore_attributes(%w[status published_at])
+        false
+      else
+        errors.add(:base, published? ? "Evento já está publicado" : "Evento cancelado não pode ser publicado")
+        false
+      end
+    end
+  end
+
+  private
+    def assign_public_id
+      self.public_id ||= "evt_#{SecureRandom.alphanumeric(10).downcase}"
+    end
+
+    def parse_local_datetime(text)
+      match = LOCAL_DATETIME.match(text.strip)
+      return unless match
+
+      year, month, day, hour, minute, second = match.captures.map(&:to_i)
+      return unless Date.valid_date?(year, month, day) && hour < 24 && minute < 60 && second < 60
+
+      Time.zone.local(year, month, day, hour, minute, second)
+    end
+
+    def starts_at_unparseable?
+      @starts_at_unparseable == true
+    end
+
+    def starts_at_must_be_parseable
+      errors.add(:starts_at, :invalid) if starts_at_unparseable?
+    end
+
+    def starts_at_in_future
+      errors.add(:starts_at, "deve ser no futuro") if starts_at && starts_at <= Time.current
+    end
+
+    def price_within_range
+      if defined?(@price_input) && @price_input.present? && price_cents.nil?
+        errors.add(:price, :invalid)
+      elsif price_cents.nil?
+        errors.add(:price, :blank)
+      elsif price_cents <= 0
+        errors.add(:price, "deve ser maior que zero")
+      elsif price_cents > MAX_PRICE_CENTS
+        errors.add(:price, "deve ser no máximo R$ #{self.class.format_price(MAX_PRICE_CENTS)}")
+      end
+    end
+
+    def cancelled_event_is_frozen
+      errors.add(:base, CANCELLED_EDIT_MESSAGE) if persisted? && status_in_database == "cancelled"
+    end
+
+    def form_values_are_text
+      @rejected_fields&.each { |field| errors.add(field, :invalid) }
+    end
+end

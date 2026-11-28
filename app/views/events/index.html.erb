@@ -1,4 +1,18 @@
 <% content_for :title, "Catraca · Eventos" %>
 
 <h1>Catraca</h1>
-<p>Nenhum evento à venda no momento.</p>
+<h2>Eventos à venda</h2>
+
+<% if @events.any? %>
+  <ul class="event-list">
+    <% @events.each do |event| %>
+      <li class="event-card" id="<%= event.public_id %>">
+        <h3><%= link_to event.name, event_path(event) %></h3>
+        <p><%= event_starts_at(event.starts_at) %> · <%= event.venue %></p>
+        <p class="event-price"><%= format_brl(event.price_cents) %></p>
+      </li>
+    <% end %>
+  </ul>
+<% else %>
+  <p>Nenhum evento disponível</p>
+<% end %>

@@ -1,0 +1,22 @@
+<%# locals: (event:, url:, method:, submit:) -%>
+<%= form_with model: event, scope: :event, url: url, method: method, class: "form" do |form| %>
+  <% [
+       [ :name, "Nome", :text_field, { maxlength: 255 } ],
+       [ :starts_at, "Data e hora de início", :datetime_local_field, {} ],
+       [ :venue, "Local", :text_field, { maxlength: 255 } ],
+       [ :capacity, "Lotação", :number_field, { min: 1, max: Event::MAX_CAPACITY, step: 1 } ],
+       [ :price, "Preço (R$)", :text_field, { inputmode: "decimal", placeholder: "100,00" } ]
+     ].each do |attribute, label, field, options| %>
+    <% errors = event.errors.full_messages_for(attribute) %>
+    <div class="field<%= " field-with-error" if errors.any? %>">
+      <%= form.label attribute, label %>
+      <%= form.public_send field, attribute, **options,
+            aria: errors.any? ? { invalid: true, describedby: "event_#{attribute}_error" } : {} %>
+      <% if errors.any? %>
+        <p class="field-error" id="event_<%= attribute %>_error"><%= errors.to_sentence %></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <%= form.submit submit %>
+<% end %>

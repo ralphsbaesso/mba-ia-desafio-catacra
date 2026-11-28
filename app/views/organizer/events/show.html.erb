@@ -1,0 +1,38 @@
+<% content_for :title, "#{@event.attribute_in_database(:name)} · Catraca" %>
+
+<p><%= link_to "Voltar para meus eventos", organizer_events_path %></p>
+
+<%# The summary shows saved values; the form below keeps what was typed. %>
+<h1><%= @event.attribute_in_database(:name) %></h1>
+
+<p>Status: <strong class="event-status event-status-<%= @event.status %>"><%= @event.status_label %></strong></p>
+
+<dl class="event-details">
+  <dt>Data e hora</dt>
+  <dd><%= event_starts_at(@event.attribute_in_database(:starts_at)) %></dd>
+  <dt>Local</dt>
+  <dd><%= @event.attribute_in_database(:venue) %></dd>
+  <dt>Lotação</dt>
+  <dd><%= @event.attribute_in_database(:capacity) %></dd>
+  <dt>Preço</dt>
+  <dd><%= format_brl(@event.attribute_in_database(:price_cents)) %></dd>
+</dl>
+
+<% if @event.errors[:base].any? %>
+  <div class="flash flash-alert" role="alert"><%= @event.errors[:base].to_sentence %></div>
+<% end %>
+
+<% if @event.draft? %>
+  <%= button_to "Publicar", organizer_event_publication_path(@event), class: "button" %>
+<% end %>
+
+<% if @event.editable? %>
+  <section aria-labelledby="edit-event-title">
+    <h2 id="edit-event-title">Editar evento</h2>
+    <%= render "organizer/events/form", event: @event, url: organizer_event_path(@event), method: :patch, submit: "Salvar alterações" %>
+  </section>
+<% end %>
+
+<%= render "organizer/events/dashboard", event: @event %>
+<%= render "organizer/events/check_in", event: @event %>
+<%= render "organizer/events/cancellation", event: @event %>

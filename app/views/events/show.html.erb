@@ -1,0 +1,14 @@
+<% content_for :title, "#{@event.name} · Catraca" %>
+
+<h1><%= @event.name %></h1>
+
+<dl class="event-details">
+  <dt>Data e hora</dt>
+  <dd><%= event_starts_at(@event.starts_at) %></dd>
+  <dt>Local</dt>
+  <dd><%= @event.venue %></dd>
+  <dt>Preço</dt>
+  <dd><%= format_brl(@event.price_cents) %></dd>
+</dl>
+
+<%= render "events/purchase", event: @event %>

@@ -1,0 +1,27 @@
+<% content_for :title, "Criar conta · Catraca" %>
+
+<h1>Criar conta</h1>
+
+<%= form_with model: @user, url: registration_path, class: "form" do |form| %>
+  <% [
+       [ :name, "Nome", :text_field, { autocomplete: "name" } ],
+       [ :email_address, "E-mail", :email_field, { autocomplete: "username" } ],
+       [ :password, "Senha", :password_field, { autocomplete: "new-password", maxlength: 72 } ]
+     ].each do |attribute, label, field, options| %>
+    <% errors = @user.errors.full_messages_for(attribute) %>
+    <div class="field<%= " field-with-error" if errors.any? %>">
+      <%= form.label attribute, label %>
+      <%= form.public_send field, attribute, **options,
+            aria: errors.any? ? { invalid: true, describedby: "user_#{attribute}_error" } : {} %>
+      <% if errors.any? %>
+        <p class="field-error" id="user_<%= attribute %>_error"><%= errors.to_sentence %></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <p class="hint">A senha precisa ter pelo menos 8 caracteres.</p>
+
+  <%= form.submit "Criar conta" %>
+<% end %>
+
+<p>Já tem conta? <%= link_to "Entrar", new_session_path %></p>

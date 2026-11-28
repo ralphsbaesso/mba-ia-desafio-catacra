@@ -13,3 +13,15 @@ Desvios da spec e decisões tomadas durante a implementação, uma seção por f
 - **`allow_browser versions: :modern`:** o `ApplicationController` gerado bloqueia navegadores antigos (406). Os controllers da API de parceiros (F05) não devem herdar esse filtro: herdam de `ActionController::API` ou o pulam.
 - **Gates e ambiente no ar:** `bin/gates` e `bin/test` reconstroem a imagem `catraca-web`, a mesma usada pelo `web`. O container no ar segue com a imagem antiga até o próximo `./bin/up`, que o recria com o código novo.
 - **`compose.yaml`:** `DATABASE_URL` e `SECRET_KEY_BASE` do `web` são fixos, sem interpolar o shell do host, para que uma `DATABASE_URL` exportada por outro projeto não redirecione o app nem os testes. Os demais valores seguem `${VAR:-padrão}`.
+
+## F02 — Contas e acesso
+
+- **Gerador de autenticação e `BUNDLE_FROZEN`:** o `bin/rails generate authentication` descomenta o `bcrypt` no `Gemfile` e roda `bundle install`, que falha na imagem (bundle congelado) e interrompe o gerador antes das migrations e dos testes. O `Gemfile.lock` foi atualizado com `bundle lock` no container (`BUNDLE_FROZEN=false`, `HOME=/tmp`, bind mount); as migrations foram geradas à parte com `generate migration`, e os testes e o `sign_in_as` com `generate test_unit:authentication`.
+- **Uma migration para `users`:** `name`, `role` (padrão `participant`, `NOT NULL`, `CHECK users_role_check`) e o índice único de `email_address` estão na própria `CreateUsers`, sem migration separada.
+- **Removidos do gerador:** redefinição de senha (controller, mailer, views, rota, teste e preview) e os testes de controller gerados (`test/controllers/sessions_controller_test.rb`), substituídos pelos testes de integração da spec.
+- **Falha de login:** redireciona para `/session/new` com o flash **E-mail ou senha inválidos** (comportamento do gerador), em vez de renderizar com 422. A mensagem aparece na página seguinte, qualquer que seja.
+- **Destinos:** organizador sempre vai para `/organizer` depois do login (literal da spec, mesmo que tenha tentado outra página); o logout redireciona para `/` com 303.
+- **Participante na área do organizador:** recebe 404 com a página `public/404.html` (sem layout), não um corpo vazio.
+- **`rate_limit` sem teste automatizado:** o limitador usa o cache da aplicação, que nos testes é `:null_store` e é capturado na carga da classe; o limite de 100 e os 12 logins seguidos são verificados no produto no ar (I-F02-14). Os testes cobrem 12 logins seguidos sem bloqueio.
+- **`script/web.sh`:** `web_login` apaga o jar antes de entrar (sessão nova a cada chamada); `web_get` segue redirecionamentos; `web_status` não segue; `web_post` busca a página do formulário seguindo redirecionamentos para ler o token CSRF.
+- **Teste da seed:** fica em `test/integration/seed_test.rb` (nome da spec), mas é um `ActiveSupport::TestCase`, pois não faz requisição HTTP.

@@ -1,0 +1,85 @@
+require "test_helper"
+
+class RegistrationTest < ActionDispatch::IntegrationTest
+  def register(**attrs)
+    post registration_path, params: {
+      user: { name: "Ana Teste", email_address: "ana@example.com", password: "segredo123" }.merge(attrs)
+    }
+  end
+
+  test "sign-up form has only name, email and password" do
+    get new_registration_path
+
+    assert_response :success
+    assert_select "input[name='user[name]']"
+    assert_select "input[name='user[email_address]']"
+    assert_select "input[name='user[password]']"
+    assert_select "[name='user[role]']", count: 0
+  end
+
+  test "sign-up creates a participant and logs them in" do
+    assert_difference -> { User.count }, 1 do
+      register
+    end
+
+    assert_redirected_to root_path
+    user = User.find_by!(email_address: "ana@example.com")
+    assert user.participant?
+    assert cookies[:session_id].present?
+
+    follow_redirect!
+    assert_select "nav", text: /Ana Teste/
+    assert_select "nav button", "Sair"
+  end
+
+  test "role sent in params is ignored" do
+    register(role: "organizer")
+
+    assert_equal "participant", User.find_by!(email_address: "ana@example.com").role
+  end
+
+  test "email is normalized on sign-up" do
+    register(email_address: "  ANA@Example.com ")
+
+    assert User.exists?(email_address: "ana@example.com")
+  end
+
+  {
+    "duplicate email" => [ { email_address: "PAULA@example.com" }, :email_address ],
+    "malformed email" => [ { email_address: "sem-arroba" }, :email_address ],
+    "blank name" => [ { name: "" }, :name ],
+    "blank password" => [ { password: "" }, :password ],
+    "short password" => [ { password: "1234567" }, :password ]
+  }.each do |description, (attrs, field)|
+    test "rejects #{description} with a field message" do
+      assert_no_difference -> { User.count } do
+        register(**attrs)
+      end
+
+      assert_response :unprocessable_entity
+      assert_select "#user_#{field}_error", minimum: 1
+      assert_nil cookies[:session_id]
+    end
+  end
+
+  test "rejects an email used by a seed account" do
+    load_seed
+    register(email_address: "organizador.a@catraca.test")
+
+    assert_response :unprocessable_entity
+    assert_select "#user_email_address_error", /já está em uso/
+  end
+
+  test "logged-in user is redirected away from the sign-up page" do
+    sign_in_as users(:participant)
+
+    get new_registration_path
+
+    assert_redirected_to root_path
+  end
+
+  private
+    def load_seed
+      capture_io { Rails.application.load_seed }
+    end
+end

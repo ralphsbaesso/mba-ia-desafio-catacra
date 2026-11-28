@@ -1,0 +1,19 @@
+<% content_for :title, "Entrar · Catraca" %>
+
+<h1>Entrar</h1>
+
+<%= form_with url: session_path, class: "form" do |form| %>
+  <div class="field">
+    <%= form.label :email_address, "E-mail" %>
+    <%= form.email_field :email_address, required: true, autofocus: true, autocomplete: "username", value: params[:email_address] %>
+  </div>
+
+  <div class="field">
+    <%= form.label :password, "Senha" %>
+    <%= form.password_field :password, required: true, autocomplete: "current-password", maxlength: 72 %>
+  </div>
+
+  <%= form.submit "Entrar" %>
+<% end %>
+
+<p>Ainda não tem conta? <%= link_to "Criar conta", new_registration_path %></p>

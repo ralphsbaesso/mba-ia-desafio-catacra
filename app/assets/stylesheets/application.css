@@ -47,3 +47,59 @@ body {
   background: #fdecea;
   color: #611a15;
 }
+
+.nav-spacer {
+  flex: 1;
+}
+
+.nav-user {
+  color: #d1d5db;
+}
+
+.nav-form {
+  margin: 0;
+}
+
+.nav-button {
+  background: none;
+  border: 1px solid #9ca3af;
+  border-radius: 4px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+  padding: 0.2rem 0.6rem;
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+  max-width: 24rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.field input {
+  font: inherit;
+  padding: 0.4rem;
+}
+
+.field-error {
+  color: #611a15;
+  margin: 0;
+}
+
+.field_with_errors {
+  display: contents;
+}
+
+.field-with-error input {
+  border-color: #b91c1c;
+}
+
+.hint {
+  color: #555;
+  margin: 0;
+}

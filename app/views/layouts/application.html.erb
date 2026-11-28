@@ -21,6 +21,17 @@
       <nav aria-label="Navegação principal">
         <%= link_to "Catraca", root_path, class: "brand" %>
         <%= link_to "Eventos", root_path %>
+        <span class="nav-spacer"></span>
+        <% if authenticated? %>
+          <% if Current.user.organizer? %>
+            <%= link_to "Área do organizador", organizer_root_path %>
+          <% end %>
+          <span class="nav-user"><%= Current.user.name %></span>
+          <%= button_to "Sair", session_path, method: :delete, class: "nav-button", form_class: "nav-form" %>
+        <% else %>
+          <%= link_to "Entrar", new_session_path %>
+          <%= link_to "Criar conta", new_registration_path %>
+        <% end %>
       </nav>
     </header>
 

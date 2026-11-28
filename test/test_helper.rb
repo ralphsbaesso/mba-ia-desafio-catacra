@@ -1,0 +1,19 @@
+# Safety lock: tests must never touch the application database.
+unless ENV.fetch("DATABASE_URL", "").end_with?("_test")
+  abort "Abortado: a DATABASE_URL precisa apontar para um banco terminado em _test. " \
+        "Rode os testes com ./bin/test ou ./bin/gates."
+end
+
+ENV["RAILS_ENV"] ||= "test"
+require_relative "../config/environment"
+require "rails/test_help"
+
+module ActiveSupport
+  class TestCase
+    # Single process: the test database is prepared once by db:create db:migrate.
+    parallelize(workers: 1)
+
+    # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
+    fixtures :all
+  end
+end

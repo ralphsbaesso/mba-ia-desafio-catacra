@@ -1,0 +1,7 @@
+#!/usr/bin/env ruby
+require "rubygems"
+require "bundler/setup"
+
+# No --ensure-latest: the gates must not fail just because a newer Brakeman was released.
+
+load Gem.bin_path("brakeman", "brakeman")

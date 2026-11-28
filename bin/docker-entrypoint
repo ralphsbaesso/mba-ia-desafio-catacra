@@ -1,0 +1,10 @@
+#!/bin/bash -e
+
+# Prepare the database only when booting the server; any other command
+# (tests, lint, runner) leaves the database untouched.
+if [ "$1" == "./bin/rails" ] && [ "$2" == "server" ]; then
+  ./bin/rails db:create db:migrate
+  ./bin/rails db:seed
+fi
+
+exec "${@}"

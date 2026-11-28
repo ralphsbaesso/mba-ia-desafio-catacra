@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs the test suite (or the given paths) against the test database, on an image
+# built from the current code. Never touches the application database.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+docker compose build web
+
+docker compose run --rm -T \
+  -e RAILS_ENV=test \
+  -e GATEWAY_DELAY_SCALE=0 \
+  -e DB_POOL=40 \
+  web bash -c '
+    set -euo pipefail
+    export DATABASE_URL="${DATABASE_URL%/*}/catraca_test"
+    case "$DATABASE_URL" in
+      *_test) ;;
+      *) echo "Abortado: a DATABASE_URL de teste não termina em _test." >&2; exit 1 ;;
+    esac
+    bin/rails db:create db:migrate
+    bin/rails test "$@"
+  ' bin/test "$@"

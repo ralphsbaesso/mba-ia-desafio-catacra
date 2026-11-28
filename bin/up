@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Builds and starts db and web, waiting until both are healthy.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+docker compose up --build -d --wait
+
+echo "Catraca no ar em http://localhost:${WEB_PORT:-3000}"

@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Quality gates on the current code: RuboCop, Brakeman and the test suite.
+# Stops at the first failure. Does not require (nor affect) the running app.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+docker compose build web
+
+echo "==> RuboCop"
+docker compose run --rm -T --no-deps web bin/rubocop
+
+echo "==> Brakeman"
+docker compose run --rm -T --no-deps web bin/brakeman --no-pager -q
+
+echo "==> Testes"
+./bin/test

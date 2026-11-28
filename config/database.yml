@@ -1,0 +1,18 @@
+# The connection comes from DATABASE_URL (see compose.yaml); this file only sets
+# defaults that the URL does not carry.
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  max_connections: <%= ENV.fetch("DB_POOL", 20) %>
+
+development:
+  <<: *default
+  database: catraca_development
+
+test:
+  <<: *default
+  database: catraca_test
+
+production:
+  <<: *default
+  database: catraca_production

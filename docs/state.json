@@ -1,0 +1,49 @@
+{
+  "features": {
+    "F01": {
+      "name": "Fundação e harness",
+      "status": "in_progress",
+      "report": null
+    },
+    "F02": {
+      "name": "Contas e acesso",
+      "status": "pending",
+      "report": null
+    },
+    "F03": {
+      "name": "Eventos e vitrine",
+      "status": "pending",
+      "report": null
+    },
+    "F04": {
+      "name": "Compra, vagas e gateway",
+      "status": "pending",
+      "report": null
+    },
+    "F05": {
+      "name": "API de parceiros",
+      "status": "pending",
+      "report": null
+    },
+    "F06": {
+      "name": "Check-in",
+      "status": "pending",
+      "report": null
+    },
+    "F07": {
+      "name": "Cancelamento de evento",
+      "status": "pending",
+      "report": null
+    },
+    "F08": {
+      "name": "Painel do evento",
+      "status": "pending",
+      "report": null
+    },
+    "F09": {
+      "name": "Integração e fluxo do avaliador",
+      "status": "pending",
+      "report": null
+    }
+  }
+}

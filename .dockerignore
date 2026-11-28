@@ -1,0 +1,25 @@
+# Git and local environment
+/.git/
+/.gitignore
+/.env*
+
+# Logs, temp files and built assets
+/log/*
+/tmp/*
+!/log/.keep
+!/tmp/.keep
+/tmp/pids/*
+!/tmp/pids/.keep
+/public/assets
+
+# The database is built by migrations only
+/db/schema.rb
+
+# Bundler config and Docker files
+/.bundle
+/Dockerfile*
+/.dockerignore
+/compose.yaml
+
+# Documentation is not needed in the image
+/docs/

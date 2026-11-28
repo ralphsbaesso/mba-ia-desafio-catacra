@@ -1,0 +1,43 @@
+name: catraca
+
+services:
+  db:
+    image: postgres:19
+    environment:
+      POSTGRES_USER: catraca
+      POSTGRES_PASSWORD: catraca
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U catraca -d postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  web:
+    build: .
+    environment:
+      RAILS_ENV: production
+      # Local-only secret: never use this value outside the local environment.
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-catraca-local-only-secret-key-base-not-for-production-use-0123456789abcdef}
+      DATABASE_URL: ${DATABASE_URL:-postgres://catraca:catraca@db:5432/catraca_production}
+      PARTNER_API_KEY: ${PARTNER_API_KEY:-catraca-partner-key-dev}
+      GATEWAY_DELAY_SCALE: ${GATEWAY_DELAY_SCALE:-1.0}
+      RAILS_MAX_THREADS: ${RAILS_MAX_THREADS:-5}
+      DB_POOL: ${DB_POOL:-20}
+      RAILS_LOG_LEVEL: ${RAILS_LOG_LEVEL:-info}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:3000/up"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  pgdata:

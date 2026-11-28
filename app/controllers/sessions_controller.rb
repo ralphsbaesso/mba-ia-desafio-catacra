@@ -18,7 +18,8 @@ class SessionsController < ApplicationController
       redirect_to after_login_url_for(user)
     else
       # Kept in the flash (not the URL) so the form comes back filled in.
-      flash[:email_address] = email_address
+      # Truncated so a huge value cannot overflow the cookie session.
+      flash[:email_address] = email_address.truncate(254, omission: "") if email_address.present?
       redirect_to new_session_path, alert: "E-mail ou senha inválidos"
     end
   end
@@ -29,10 +30,11 @@ class SessionsController < ApplicationController
   end
 
   private
-    # Missing, array or hash values count as blank credentials.
+    # Missing, array or hash values (and strings with a null byte, which
+    # PostgreSQL rejects) count as blank credentials.
     def string_param(key)
       value = params[key]
-      value.is_a?(String) ? value : ""
+      value.is_a?(String) && !value.include?("\0") ? value : ""
     end
 
     def after_login_url_for(user)

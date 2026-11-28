@@ -228,6 +228,7 @@ O número do cartão nunca vai para o log: `filter_parameters` inclui `/card/i`,
 ## Interfaces fixadas entre features
 
 - `User has_many :events` (FK `organizer_id`). Um evento de apoio pode ser criado já publicado pelo modelo: `user.events.create!(..., status: "published", published_at: Time.current)`.
+- O layout exibe apenas os flashes `notice` e `alert`; outras chaves de flash são dados de formulário (por exemplo, o e-mail digitado no login falho) e não aparecem como mensagem.
 - `GET /organizer` existe desde F02 (página mínima protegida) e passa a redirecionar para `/organizer/events` em F03.
 - A página pública `GET /events/:public_id` carrega por `Event.on_sale`: rascunho e cancelado respondem 404.
 - O bloqueio de edição de evento cancelado é validação do model `Event` (F03): `event.update(...)` devolve `false` quando `status` é `cancelled`. A única escrita permitida em evento publicado que o cancela é a de `Events::Cancel`.

@@ -88,6 +88,32 @@ class SessionTest < ActionDispatch::IntegrationTest
     assert_select ".flash", count: 1
   end
 
+  test "failed login with a huge email does not overflow the cookie session" do
+    log_in "#{"a" * 10_000}@example.com"
+
+    assert_redirected_to new_session_path
+    follow_redirect!
+    assert_response :success
+    assert_select "input[name=email_address][value=?]", "a" * 254
+  end
+
+  test "email with a null byte is an invalid credential" do
+    log_in "paula\0@example.com"
+
+    assert_redirected_to new_session_path
+    follow_redirect!
+    assert_select ".flash-alert", "E-mail ou senha inválidos"
+  end
+
+  test "non-GET request does not become the return path" do
+    delete session_path
+    assert_redirected_to new_session_path
+
+    log_in "paula@example.com"
+
+    assert_redirected_to root_path
+  end
+
   test "visitor sent to the login page is told to log in" do
     get organizer_root_path
 

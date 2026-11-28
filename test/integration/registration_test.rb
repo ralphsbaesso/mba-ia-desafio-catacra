@@ -62,6 +62,25 @@ class RegistrationTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "rejects an email with a null byte as invalid" do
+    assert_no_difference -> { User.count } do
+      register(email_address: "a\0b@x.com")
+    end
+
+    assert_response :unprocessable_entity
+    # Nokogiri stops parsing at the echoed null byte, so match the raw body.
+    assert_includes response.body, 'id="user_email_address_error">E-mail não é válido<'
+  end
+
+  test "rejects a name with a null byte" do
+    assert_no_difference -> { User.count } do
+      register(name: "Ana\0")
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, 'id="user_name_error">Nome não é válido<'
+  end
+
   test "rejects an email used by a seed account" do
     load_seed
     register(email_address: "organizador.a@catraca.test")

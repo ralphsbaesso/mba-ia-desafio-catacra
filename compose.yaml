@@ -18,9 +18,11 @@ services:
     build: .
     environment:
       RAILS_ENV: production
+      # Fixed on purpose (no host interpolation): a DATABASE_URL exported on the host
+      # by another project must never redirect the app or the tests.
       # Local-only secret: never use this value outside the local environment.
-      SECRET_KEY_BASE: ${SECRET_KEY_BASE:-catraca-local-only-secret-key-base-not-for-production-use-0123456789abcdef}
-      DATABASE_URL: ${DATABASE_URL:-postgres://catraca:catraca@db:5432/catraca_production}
+      SECRET_KEY_BASE: catraca-local-only-secret-key-base-not-for-production-use-0123456789abcdef
+      DATABASE_URL: postgres://catraca:catraca@db:5432/catraca_production
       PARTNER_API_KEY: ${PARTNER_API_KEY:-catraca-partner-key-dev}
       GATEWAY_DELAY_SCALE: ${GATEWAY_DELAY_SCALE:-1.0}
       RAILS_MAX_THREADS: ${RAILS_MAX_THREADS:-5}

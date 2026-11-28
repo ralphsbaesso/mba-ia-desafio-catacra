@@ -3,6 +3,10 @@
 /.gitignore
 /.env*
 
+# Rails secrets (the project does not use credentials, but never ship keys)
+/config/master.key
+/config/credentials/*.key
+
 # Logs, temp files and built assets
 /log/*
 /tmp/*

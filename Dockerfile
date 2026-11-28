@@ -9,7 +9,8 @@ RUN apt-get update -qq && \
 
 # All gem groups are installed so the gates can run on this same image.
 ENV RAILS_ENV="production" \
-    BUNDLE_PATH="/usr/local/bundle"
+    BUNDLE_PATH="/usr/local/bundle" \
+    BUNDLE_FROZEN="true"
 
 COPY Gemfile Gemfile.lock ./
 RUN bundle install && \
@@ -30,4 +31,5 @@ USER 1000:1000
 ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 
 EXPOSE 3000
+# bin/docker-entrypoint prepares the database only for this literal command (./bin/rails server).
 CMD ["./bin/rails", "server", "-b", "0.0.0.0"]

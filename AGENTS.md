@@ -6,7 +6,9 @@ Guia de entrada para quem trabalha no repositório (pessoas e agentes). Detalhes
 
 - Ruby 3.4.13 (imagem `ruby:3.4.13-slim`), Rails 8.1.4.1, PostgreSQL 19 (imagem `postgres:19`).
 - Solid Queue dentro do Puma, no mesmo banco da aplicação.
-- Tudo roda em Docker Compose (serviços `db` e `web`). O host só precisa de Docker, Git e Node.js; nenhum comando exige Ruby no host.
+- Tudo roda em Docker Compose (serviços `db` e `web`). O host só precisa de Docker e Git; nenhum comando exige Ruby no host.
+- Node.js é pré-requisito só da máquina do avaliador: nenhum comando do repositório o usa, exceto verificações opcionais dos contratos (que também podem rodar com `docker run node:lts`).
+- Os comandos dos contratos supõem `bash` (por exemplo, `$RUN '...'` depende da divisão de palavras do bash; no zsh, rode-os dentro de `bash -c` ou de um script bash).
 
 ## Comandos
 
@@ -24,10 +26,10 @@ RUN="docker compose exec -T -e RAILS_LOG_LEVEL=warn web bin/rails runner"
 $RUN 'puts SolidQueue::Process.count'
 ```
 
-Gerar arquivos no host (generators), com os arquivos pertencendo ao usuário do host:
+Gerar arquivos no host (generators), com os arquivos pertencendo ao usuário do host. O bind mount expõe o código do host no lugar do código da imagem; `--no-deps` evita subir o banco, que os generators não usam:
 
 ```bash
-docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD":/rails web bin/rails generate <gerador> ...
+docker compose run --rm --no-deps --user "$(id -u):$(id -g)" -v "$PWD":/rails web bin/rails generate migration AddFooToBars foo:string
 ```
 
 ## Regras do projeto
@@ -37,6 +39,7 @@ docker compose run --rm --user "$(id -u):$(id -g)" -v "$PWD":/rails web bin/rail
 - Toda mudança vem com teste. Testes rodam só por `./bin/test` ou `./bin/gates`, sempre no banco `_test`.
 - O banco é construído só por migrations (`db:create db:migrate`); `db/schema.rb` não é versionado.
 - A seed (`db/seeds.rb`) roda a cada subida e precisa ser idempotente.
+- As tabelas do Solid Queue vêm de uma migration própria (`db/migrate/*_create_solid_queue_tables.rb`). Ao atualizar a gem `solid_queue`, compare o schema da nova versão (`lib/generators/solid_queue/install/templates/db/queue_schema.rb` da gem) com as tabelas atuais e crie uma migration nova com as diferenças; nunca edite a migration já aplicada.
 - O número completo do cartão nunca é gravado nem logado.
 - Quem implementa uma feature não a avalia: a avaliação contra o contrato é feita por um agente de contexto separado.
 - Relatório de avaliação commitado nunca é alterado; nova rodada gera arquivo novo.

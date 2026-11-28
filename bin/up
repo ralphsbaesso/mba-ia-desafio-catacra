@@ -3,6 +3,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-docker compose up --build -d --wait
+if ! docker info >/dev/null 2>&1; then
+  echo "Erro: o Docker não está rodando (ou este usuário não tem acesso a ele). Inicie o Docker e tente de novo." >&2
+  exit 1
+fi
 
-echo "Catraca no ar em http://localhost:${WEB_PORT:-3000}"
+if ! docker compose up --build -d --wait; then
+  echo >&2
+  echo "Erro: o ambiente não ficou saudável." >&2
+  echo "Veja os logs com: docker compose logs web db" >&2
+  echo "Se a porta estiver ocupada, use outra: WEB_PORT=<porta> ./bin/up" >&2
+  echo "Últimas linhas do log do web:" >&2
+  docker compose logs --tail 40 web >&2 || true
+  exit 1
+fi
+
+# The published port may come from WEB_PORT in the worktree's .env, so ask Compose.
+published="$(docker compose port web 3000)"
+echo "Catraca no ar em http://localhost:${published##*:}"

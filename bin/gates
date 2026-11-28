@@ -4,6 +4,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+if ! docker info >/dev/null 2>&1; then
+  echo "Erro: o Docker não está rodando (ou este usuário não tem acesso a ele). Inicie o Docker e tente de novo." >&2
+  exit 1
+fi
+
 docker compose build web
 
 echo "==> RuboCop"

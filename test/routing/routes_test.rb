@@ -37,14 +37,16 @@ class RoutesTest < ActiveSupport::TestCase
 end
 
 class MissingControllerResponseTest < ActionDispatch::IntegrationTest
+  # All wave controllers exist now, so the mapping is checked on a route drawn
+  # for the test only.
   test "a declared route without a controller answers a clean 404" do
-    skip "controller already exists" if defined?(Api::Partner::TicketsController)
+    with_routing do |routes|
+      routes.draw { get "/not_yet_created", to: "not_yet_created#show" }
 
-    with_production_error_pages do
-      get "/api/partner/tickets/tkt_0000000000"
+      with_production_error_pages { get "/not_yet_created" }
+
+      assert_response :not_found
+      assert_no_match(/MissingController|uninitialized constant/, response.body)
     end
-
-    assert_response :not_found
-    assert_no_match(/MissingController|uninitialized constant/, response.body)
   end
 end

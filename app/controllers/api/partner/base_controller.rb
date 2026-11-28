@@ -33,13 +33,12 @@ module Api
 
         # The single handler of unexpected errors of the API. Not rescue_from,
         # which logs the exception message: it could carry request data. Only
-        # the class and the first application frame are logged; the exception
-        # goes to the Rails error reporter.
+        # the class and the first application frame are logged, and the error
+        # reporter never receives the original message.
         def render_internal_error_on_failure
           yield
         rescue StandardError => e
-          Rails.logger.error("[partner-api] unexpected #{e.class} at #{Rails.backtrace_cleaner.clean(e.backtrace || []).first}")
-          Rails.error.report(e, handled: true, source: "partner-api")
+          PartnerApiBoundary.report_unexpected(e)
           render_error(:internal_server_error, "internal_error")
         end
     end

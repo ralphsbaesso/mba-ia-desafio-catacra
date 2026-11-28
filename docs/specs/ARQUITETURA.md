@@ -228,7 +228,7 @@ O número do cartão nunca vai para o log: `filter_parameters` inclui `/card/i`,
 - **`bin/down` mantém o volume** do Postgres; `./bin/down --volumes` apaga os dados. A seed roda em toda subida e é idempotente.
 - **`script/web.sh`** (F02): funções de shell `web_login`, `web_get`, `web_status` e `web_post`, que cuidam de cookie e CSRF. Os contratos usam essas funções para exercitar a interface por linha de comando.
 - **`bin/rails runner` em contratos**: `RUN="docker compose exec -T -e RAILS_LOG_LEVEL=warn web bin/rails runner"`; o nível `warn` mantém a saída só com o que o script imprime (`production.rb` respeita `RAILS_LOG_LEVEL`). `$RUN '<código>'` monta estado de apoio (por exemplo, um evento publicado) quando a feature que o criaria pela interface não é o objeto da avaliação.
-- **`bin/burst [rodadas]`** (F05, consolidado em F09; padrão 5): rajada de 30 compras simultâneas em um evento novo de lotação 5 por rodada.
+- **`bin/burst [rodadas]`** (F05, consolidado em F09; padrão 5): rajada de 30 compras simultâneas em um evento novo de lotação 5 por rodada. Só roda contra o ambiente local do checkout (onde cria os eventos por `docker compose exec web`) e, ao sair, cancela com `Events::Cancel` os eventos que criou.
 
 ## Relatórios de avaliação
 

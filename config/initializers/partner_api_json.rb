@@ -23,14 +23,27 @@ ActionDispatch::Request.parameter_parsers = ActionDispatch::Request.parameter_pa
 #   controller. Exceptions inside the controller are handled by its
 #   around_action; the rescue here is only a safety net.
 class PartnerApiBoundary
-  PATH_PREFIX = "/api/partner".freeze
+  PATH_PREFIX = "/api/partner".b.freeze
+
+  # Logs the class and the first application frame of an unexpected error and
+  # reports it to Rails.error without its message (which could carry request
+  # data) under source "partner-api".
+  def self.report_unexpected(error)
+    Rails.logger.error("[partner-api] unexpected #{error.class} at #{Rails.backtrace_cleaner.clean(error.backtrace || []).first}")
+    report = UnexpectedError.new("#{error.class} in the partner API")
+    report.set_backtrace(error.backtrace || [])
+    Rails.error.report(report, handled: true, source: "partner-api", context: { error_class: error.class.name })
+  end
+
+  # What Rails.error receives instead of the original exception.
+  class UnexpectedError < StandardError; end
 
   def initialize(app)
     @app = app
   end
 
   def call(env)
-    return @app.call(env) unless partner_api?(env["PATH_INFO"].to_s)
+    return @app.call(env) unless partner_api?(env["PATH_INFO"])
 
     call_partner_api(env)
   end
@@ -45,7 +58,7 @@ class PartnerApiBoundary
       body.close if body.respond_to?(:close)
       error_response(status.to_i)
     rescue StandardError => e
-      Rails.logger.error("[partner-api] unexpected #{e.class} at #{Rails.backtrace_cleaner.clean(e.backtrace || []).first}")
+      self.class.report_unexpected(e)
       error_response(500)
     end
 
@@ -58,13 +71,17 @@ class PartnerApiBoundary
     end
 
     def scrub_path(env)
-      decoded = Rack::Utils.unescape_path(env["PATH_INFO"]).dup.force_encoding(Encoding::UTF_8)
+      decoded = Rack::Utils.unescape_path(env["PATH_INFO"].to_s.b).dup.force_encoding(Encoding::UTF_8)
       env["PATH_INFO"] = Rack::Utils.escape_path(decoded.scrub) unless decoded.valid_encoding?
     end
 
+    # Decided on the raw bytes, so an invalid encoding cannot raise here; any
+    # other failure leaves the request to the regular Rails stack.
     def partner_api?(path)
-      path = path.squeeze("/")
+      path = path.to_s.b.squeeze("/")
       path == PATH_PREFIX || path.start_with?("#{PATH_PREFIX}/", "#{PATH_PREFIX}.")
+    rescue StandardError
+      false
     end
 
     def json?(headers)

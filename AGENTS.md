@@ -18,6 +18,7 @@ Guia de entrada para quem trabalha no repositório (pessoas e agentes). Detalhes
 | `./bin/down` | Derruba os containers e mantém o volume do Postgres. `./bin/down --volumes` apaga também os dados. |
 | `./bin/gates` | Constrói a imagem com o código atual e roda, em sequência, RuboCop, Brakeman e os testes. Para no primeiro erro. Não depende do produto no ar nem o afeta. |
 | `./bin/test [caminhos]` | Roda `bin/rails test` (todos os testes ou os caminhos dados) no banco `catraca_test`. É a única forma de rodar testes. |
+| `./bin/burst [rodadas]` | Com o produto no ar (`./bin/up`): por rodada (padrão 5), cria um evento novo de lotação 5 e dispara 30 compras simultâneas pela API; exige 5 × `202`, 25 × `409` e os 5 ingressos confirmados (código 0), e ao sair cancela os eventos que criou. Só roda contra o ambiente local deste checkout. |
 
 Rodar código na aplicação no ar (saída limpa, sem log):
 
@@ -57,6 +58,8 @@ docker compose run --rm --no-deps --user "$(id -u):$(id -g)" -v "$PWD":/rails we
 
 ## Wave paralela (W5: F05, F06, F07, F08)
 
+Concluída: os PRs #1 a #4 foram mergeados na `main`. As regras abaixo ficam como registro de como ela foi feita.
+
 - Uma branch e um worktree por feature, todas saindo do mesmo commit da `main`.
 - Cada worktree tem um `.env` local (ignorado pelo git e pelo build) com `COMPOSE_PROJECT_NAME=catraca-f0x` e `WEB_PORT=300x` (F05 em 3005, F06 em 3006, F07 em 3007, F08 em 3008). O Compose lê esse arquivo em todo comando, então `bin/up`, `bin/down`, `bin/test`, `bin/gates` e `docker compose exec` apontam para o ambiente do próprio worktree.
 - Todas as branches fazem o primeiro commit antes de qualquer uma fazer o último.
@@ -68,6 +71,7 @@ docker compose run --rm --no-deps --user "$(id -u):$(id -g)" -v "$PWD":/rails we
 
 | Caminho | Conteúdo |
 |---|---|
+| `README.md` | Como rodar, endereços, credenciais, mapa dos artefatos, PRs da wave paralela e decisões |
 | `docs/PRD.md` | Produto, features, waves e critérios de aceite |
 | `docs/challenge.md` | Enunciado do desafio |
 | `docs/specs/ARQUITETURA.md` | Decisões compartilhadas por todas as features |
@@ -75,7 +79,9 @@ docker compose run --rm --no-deps --user "$(id -u):$(id -g)" -v "$PWD":/rails we
 | `docs/tasks/` | Uma task por feature (`pending/` e `done/`) |
 | `docs/state.json` | Estado de cada feature e relatório mais recente |
 | `docs/INDEX.md` | Índice da documentação |
-| `docs/pontos-em-aberto.md` | Desvios da spec e decisões tomadas na implementação |
+| `docs/pontos-em-aberto.md` | Resumo para revisão humana, desvios da spec e decisões tomadas na implementação |
 | `compose.yaml`, `Dockerfile` | Ambiente Docker (`db` e `web`) |
-| `bin/` | `up`, `down`, `gates`, `test` e `docker-entrypoint` |
+| `bin/` | `up`, `down`, `gates`, `test`, `burst` e `docker-entrypoint` |
 | `app/`, `config/`, `db/`, `test/` | Aplicação Rails, configuração, migrations e seed, testes |
+| `test/integration/evaluator_flow_test.rb` | Passos 2 a 16 do Fluxo do avaliador, dentro dos gates |
+| `script/web.sh` | Funções de shell (`web_login`, `web_get`, `web_status`, `web_post`) para exercitar a interface por `curl` nos contratos |

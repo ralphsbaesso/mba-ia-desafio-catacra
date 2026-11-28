@@ -64,11 +64,31 @@ class Events::DashboardTest < ActiveSupport::TestCase
     dashboard = nil
     queries = sql_statements { dashboard = Events::Dashboard.new(event) }
     assert_equal 1, queries.size, queries.join("\n")
+    assert_equal 1, queries.first.scan(/FROM "?tickets"?/i).size, "one aggregate over tickets"
 
     numbers = nil
     reads = sql_statements { numbers = read_numbers(dashboard) }
     assert_empty reads
     assert_equal [ 1, 1, 0, 8, 10_000, 0 ], numbers
+  end
+
+  test "unsaved event gives zeros and its typed capacity without querying" do
+    event = @event.organizer.events.new(capacity: 4, price_cents: 10_000)
+
+    numbers = nil
+    queries = sql_statements { numbers = dashboard_numbers(event) }
+    assert_empty queries
+    assert_equal [ 0, 0, 0, 4, 0, 0 ], numbers
+  end
+
+  test "seats available come from the same aggregate (Event#seats_occupied reads it)" do
+    create_ticket(event: @event, status: "confirmed")
+    create_ticket(event: @event, status: "pending")
+    create_ticket(event: @event, status: "declined")
+
+    snapshot = Events::Dashboard.relation.find(@event.id)
+    assert_equal 2, snapshot[:seats_occupied_count]
+    assert_equal 8, snapshot.seats_available
   end
 
   test "uses the saved capacity, not a value typed in an invalid edit" do

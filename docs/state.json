@@ -7,12 +7,12 @@
     },
     "F02": {
       "name": "Contas e acesso",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F02-contas-acesso/relatorios/2026-11-27-2243-ea7d5e5.md"
     },
     "F03": {
       "name": "Eventos e vitrine",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F04": {

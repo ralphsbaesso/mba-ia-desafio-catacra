@@ -2,12 +2,12 @@
   "features": {
     "F01": {
       "name": "Fundação e harness",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F01-fundacao-harness/relatorios/2026-11-27-2221-d859cd1.md"
     },
     "F02": {
       "name": "Contas e acesso",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F03": {

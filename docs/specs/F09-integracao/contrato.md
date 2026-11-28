@@ -67,11 +67,11 @@ Esperado: os quatro PRs (F05 a F08) com `true` (mergeados), e o primeiro commit 
 **I-F09-11 — Estado e índice.**
 
 ```bash
-node -e 'const s=require("./docs/state.json");const fs=require("fs");const f=Object.values(s.features);
-console.log(f.length, f.every(x=>x.status==="done"), f.every(x=>fs.existsSync(x.report)))'
+node -e 'const s=require("./docs/state.json");const fs=require("fs");const f=Object.entries(s.features).filter(([id])=>id!=="F09").map(([,x])=>x);
+console.log(Object.keys(s.features).length, f.every(x=>x.status==="done"), f.every(x=>fs.existsSync(x.report)))'
 ```
 
-Esperado: `9 true true`. Todo link relativo de `docs/INDEX.md` e do mapa do README aponta para arquivo existente. Cada relatório aparece em um único commit (`git log --format=%h -- <relatório>` com uma linha).
+Esperado: `9 true true` (nove features no arquivo; F01 a F08 concluídas, cada uma com o relatório mais recente existente). F09 fica de fora desta conta porque, no commit avaliado, o relatório dela é justamente o que está sendo escrito: o estado de F09 passa a `done`, apontando para esse relatório, no commit de fechamento que vem logo depois, quando o mesmo comando sem o filtro também imprime `9 true true`. Todo link relativo de `docs/INDEX.md` e do mapa do README aponta para arquivo existente. Cada relatório aparece em um único commit (`git log --format=%h -- <relatório>` com uma linha).
 
 **I-F09-12 — Derrubar e subir de novo.** `./bin/down`, depois `docker ps -q --filter label=com.docker.compose.project=catraca | wc -l` e `curl -s -m 3 $WEB/up`; depois `./bin/up`.
 Esperado: `0` containers do projeto e nenhuma resposta na porta 3000; a nova subida termina sem erro e as três contas da seed fazem login.

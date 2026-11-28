@@ -38,14 +38,27 @@ module Tickets
         Rails.logger.info("[ticket] #{ticket.public_id} checked in")
         :granted
       else
-        :already_used
+        lost_race_result(event, ticket)
       end
     end
 
+    # The conditional UPDATE changed nothing: something moved between the read
+    # and the write (a concurrent check-in, a cancellation, a refund). Re-reads
+    # both rows to report what actually happened, in the R10 order.
+    def self.lost_race_result(event, ticket)
+      return :event_cancelled if event.reload.cancelled?
+      return :not_confirmed unless ticket.reload.confirmed?
+
+      :already_used
+    end
+    private_class_method :lost_race_result
+
     # Upcased code without surrounding spaces, or nil for anything that is not
-    # text in the ticket code format (other types, null bytes, invalid encoding).
+    # text in the ticket code format (other types, null bytes, invalid encoding, non-ASCII).
     def self.normalize(code)
       return unless code.is_a?(String) && code.length <= MAX_INPUT_LENGTH && code.valid_encoding?
+      # Codes are ASCII: upcase would turn "ſ" into "S" and "ß" into "SS".
+      return unless code.ascii_only?
       # String#strip also removes null bytes; a code carrying one is not a code.
       return if code.include?("\0")
 

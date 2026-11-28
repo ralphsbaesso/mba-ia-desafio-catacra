@@ -83,17 +83,39 @@ class Tickets::CheckInTest < ActiveSupport::TestCase
     assert_equal :event_cancelled, Tickets::CheckIn.call(event: loaded, code: "ABCD2345")
   end
 
-  test "ticket refunded between the read and the write is not granted" do
+  test "ticket refunded between the read and the write is not confirmed and not granted" do
     ticket_id = @ticket.id
-    # Refunds the ticket right before the conditional UPDATE is built.
-    refund_first = lambda do |*args, **kwargs|
-      Ticket.unscoped.where(id: ticket_id).update_all(status: "refunded") if kwargs.key?(:checked_in_at)
-      super(*args, **kwargs)
-    end
-    with_stubbed(Ticket, :where, refund_first) do
-      assert_equal :already_used, check_in("ABCD2345")
+    with_change_before_update(-> { Ticket.unscoped.where(id: ticket_id).update_all(status: "refunded") }) do
+      assert_equal :not_confirmed, check_in("ABCD2345")
     end
     assert_nil @ticket.reload.checked_in_at
+  end
+
+  test "event cancelled (confirmed tickets refunded) between the read and the write is event cancelled" do
+    event_id = @event.id
+    cancel = lambda do
+      Event.unscoped.where(id: event_id).update_all(status: "cancelled", cancelled_at: Time.current)
+      Ticket.unscoped.where(event_id:, status: "confirmed").update_all(status: "refunded")
+    end
+    with_change_before_update(cancel) do
+      assert_equal :event_cancelled, check_in("ABCD2345")
+    end
+    assert_nil @ticket.reload.checked_in_at
+  end
+
+  test "ticket checked in between the read and the write is already used" do
+    ticket_id = @ticket.id
+    with_change_before_update(-> { Ticket.unscoped.where(id: ticket_id).update_all(checked_in_at: Time.current) }) do
+      assert_equal :already_used, check_in("ABCD2345")
+    end
+  end
+
+  test "non-ASCII codes are invalid even when upcase would make them valid" do
+    create_ticket(event: @event, code: "SSSS2345")
+
+    [ "ſsss2345", "ßss2345", "ssſs2345", "ABCD２３４５", "ＡBCD2345" ].each do |code|
+      assert_equal :invalid, check_in(code), code
+    end
   end
 
   test "tickets from the partner API are checked in like storefront ones" do
@@ -105,5 +127,14 @@ class Tickets::CheckInTest < ActiveSupport::TestCase
   private
     def check_in(code)
       Tickets::CheckIn.call(event: @event, code:)
+    end
+
+    # Runs +change+ right before the conditional UPDATE is built (the read already happened).
+    def with_change_before_update(change, &block)
+      change_first = lambda do |*args, **kwargs|
+        change.call if kwargs.key?(:checked_in_at)
+        super(*args, **kwargs)
+      end
+      with_stubbed(Ticket, :where, change_first, &block)
     end
 end

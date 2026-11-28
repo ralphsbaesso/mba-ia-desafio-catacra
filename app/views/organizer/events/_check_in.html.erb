@@ -7,10 +7,11 @@
     <%= form_with url: organizer_event_check_ins_path(event), scope: :check_in, class: "check-in-form" do |form| %>
       <%= form.label :code, "Código do ingresso" %>
       <%= form.text_field :code, value: nil, required: true, autocomplete: "off", autocapitalize: "characters",
-                                 spellcheck: false, maxlength: 100, autofocus: message.present? %>
+                                 spellcheck: false, maxlength: Tickets::CheckIn::MAX_INPUT_LENGTH,
+                                 aria: { describedby: "check-in-result" }, autofocus: message.present? %>
       <%= form.submit "Fazer check-in", class: "button" %>
     <% end %>
-    <div id="check-in-result" aria-live="polite">
+    <div id="check-in-result" role="status" aria-live="polite">
       <% if message.present? %>
         <p class="flash <%= message == Tickets::CheckIn::MESSAGES[:granted] ? "flash-notice" : "flash-alert" %>"><strong><%= message %></strong></p>
       <% end %>

@@ -19,6 +19,20 @@ class Organizer::CheckInsTest < ActionDispatch::IntegrationTest
     assert_select "#check-in-result", text: ""
   end
 
+  test "result is an always-present status region described by the code field" do
+    sign_in_as @organizer
+
+    get organizer_event_path(@event)
+    assert_select "#check-in-result[role=status]", text: ""
+    assert_select "input[name=?][aria-describedby=check-in-result][maxlength=?]", "check_in[code]",
+                  Tickets::CheckIn::MAX_INPUT_LENGTH.to_s
+
+    post_check_in(@event, "ABCD2345")
+    follow_redirect!
+    assert_select "#check-in-result[role=status]", text: "Entrada liberada"
+    assert_select "input[name=?][aria-describedby=check-in-result][autofocus]", "check_in[code]"
+  end
+
   test "draft event does not show the check-in form" do
     draft = create_event(organizer: @organizer, status: "draft")
     sign_in_as @organizer

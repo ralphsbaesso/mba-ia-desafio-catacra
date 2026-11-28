@@ -87,6 +87,21 @@ class Api::Partner::PurchasesTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a body above 8 KB answers 422 invalid_request without being parsed" do
+    big = purchase_body.merge(padding: "x" * 1.megabyte).to_json
+
+    with_stubbed(JSON, :parse, ->(*) { flunk "JSON.parse must not run" }) do
+      assert_no_difference -> { Ticket.count } do
+        partner_purchase @event.public_id, big
+      end
+    end
+
+    assert_api_error :unprocessable_content, "invalid_request"
+
+    partner_purchase @event.public_id, purchase_body.merge(padding: "x" * 7.kilobytes)
+    assert_response :accepted
+  end
+
   test "event not available answers 404 for missing, draft, cancelled and malformed ids" do
     draft = create_event(status: "draft")
     cancelled = create_event(status: "cancelled")

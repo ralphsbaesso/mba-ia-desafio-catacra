@@ -4,6 +4,7 @@ module Api
     # storefront (Tickets::Purchase), which checks the errors in order:
     # invalid_request (422), event_not_available (404), sold_out (409).
     class PurchasesController < BaseController
+      MAX_BODY_BYTES = 8.kilobytes
       ERROR_STATUSES = { invalid_request: :unprocessable_content, event_not_available: :not_found, sold_out: :conflict }.freeze
 
       def create
@@ -23,13 +24,26 @@ module Api
 
       private
         # The JSON object sent as body, or an empty hash (missing fields, so
-        # invalid_request) when it is empty, malformed or not an object. Neither
-        # the body nor the parser message is logged.
+        # invalid_request) when it is empty, malformed, not an object or larger
+        # than MAX_BODY_BYTES (not parsed; at most MAX_BODY_BYTES + 1 bytes are
+        # read). Neither the body nor the parser message is logged.
         def purchase_body
-          parsed = JSON.parse(request.raw_post.to_s)
+          raw = read_body
+          return {} unless raw
+
+          parsed = JSON.parse(raw)
           parsed.is_a?(Hash) ? parsed : {}
         rescue JSON::ParserError, EncodingError
           {}
+        end
+
+        def read_body
+          return if request.content_length.to_i > MAX_BODY_BYTES
+
+          io = request.body
+          io.rewind if io.respond_to?(:rewind)
+          raw = io.read(MAX_BODY_BYTES + 1).to_s
+          raw unless raw.bytesize > MAX_BODY_BYTES
         end
     end
   end

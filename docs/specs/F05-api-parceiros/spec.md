@@ -43,7 +43,7 @@ Evento:
 
 - `id` é `public_id`; `startsAt` é `starts_at.in_time_zone.iso8601` (ISO 8601 com offset do fuso da aplicação, sem milissegundos); `priceCents` e `availableSeats` são inteiros.
 - Lista ordenada por `starts_at` crescente. Lista vazia responde `200 []`.
-- `availableSeats` vem de `Event.on_sale.with_seat_counts` (F04), a definição única de R05; a API não tem consulta própria de vagas.
+- `availableSeats` vem de `Event.on_sale.with_seat_counts` (F04), a definição única de R05; a API não tem consulta própria de vagas. Essa relation não compõe com `.count` nem `.pluck`: carregue (`.to_a`/`.map`) e use `.size`.
 
 Compra (`202`): `{ "ticketId": "tkt_...", "code": "K7Q2M9XA", "status": "pending" }`
 
@@ -74,7 +74,7 @@ Um evento inexistente com corpo inválido responde `422` (corpo vem antes).
 
 ### Outros erros
 
-- `GET /api/partner/tickets/{ticketId}` inexistente → `404 {"error":"ticket_not_found"}`.
+- `GET /api/partner/tickets/{ticketId}` inexistente → `404 {"error":"ticket_not_found"}`. O ingresso é carregado só por `Ticket.fetch_by_public_id(request.path_parameters[:ticket_id])` (F04), que devolve `nil` sem consultar o banco para id malformado.
 - Erro inesperado → `500 {"error":"internal_error"}`, sem stack trace.
 
 ### Concorrência

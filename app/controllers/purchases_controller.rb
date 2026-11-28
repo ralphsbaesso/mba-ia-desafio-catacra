@@ -25,8 +25,7 @@ class PurchasesController < ApplicationController
     # Visitors go to the login page and come back to the event page afterwards.
     def require_participant
       unless authenticated?
-        remember_return_path(event_path(params[:event_public_id]))
-        return redirect_to new_session_path, alert: "Entre para continuar."
+        return redirect_to new_session_path(return_to: event_path(params[:event_public_id])), alert: "Entre para continuar."
       end
       return if Current.user.participant?
 

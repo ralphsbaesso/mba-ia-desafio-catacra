@@ -35,17 +35,31 @@ module Authentication
       Session.find_by(id: cookies.signed[:session_id], created_at: SESSION_TTL.ago..) if cookies.signed[:session_id]
     end
 
+    # The return path is request.fullpath (never a URL built from the Host
+    # header): stored in the session and carried in ?return_to=, so the login
+    # page, which clears the return when opened without it, keeps it.
     def request_authentication
-      session[:return_to_after_authenticating] = request.url if request.get? || request.head?
-      redirect_to new_session_path, alert: "Entre para continuar."
+      return_to = request.fullpath if request.get? || request.head?
+      remember_return_path(return_to)
+      redirect_to new_session_path(return_to: stored_return_path), alert: "Entre para continuar."
     end
 
-    # Remembers where to go after login or sign-up, when +path+ is an internal path.
+    # Stores where to go after login or sign-up when +path+ is an internal path;
+    # anything else (including no value) clears a previously stored return.
     def remember_return_path(path)
-      return unless path.is_a?(String) && path.length <= MAX_RETURN_PATH_LENGTH && path.valid_encoding? &&
-                    path.match?(INTERNAL_PATH)
+      if internal_path?(path)
+        session[:return_to_after_authenticating] = path
+      else
+        session.delete(:return_to_after_authenticating)
+      end
+    end
 
-      session[:return_to_after_authenticating] = path
+    def stored_return_path
+      session[:return_to_after_authenticating]
+    end
+
+    def internal_path?(path)
+      path.is_a?(String) && path.length <= MAX_RETURN_PATH_LENGTH && path.valid_encoding? && path.match?(INTERNAL_PATH)
     end
 
     def redirect_if_authenticated

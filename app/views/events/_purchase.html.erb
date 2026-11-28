@@ -4,7 +4,9 @@
   <% seats_available = event.seats_available %>
   <% if seats_available.positive? %>
     <p class="seats-available">Vagas disponíveis: <strong><%= seats_available %></strong></p>
-    <% if authenticated? %>
+    <% if authenticated? && Current.user.organizer? %>
+      <p class="purchase-organizer">Somente participantes podem comprar ingressos</p>
+    <% elsif authenticated? %>
       <%= form_with url: event_purchases_path(event), scope: :purchase, class: "purchase-form" do |form| %>
         <div class="field">
           <%= form.label :card_number, "Número do cartão (16 dígitos)" %>

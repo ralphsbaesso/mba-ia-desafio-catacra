@@ -46,6 +46,6 @@ class MyTicketsTest < ActionDispatch::IntegrationTest
   test "visitor is sent to the login page" do
     get tickets_path
 
-    assert_redirected_to new_session_path
+    assert_redirected_to new_session_path(return_to: tickets_path)
   end
 end

@@ -3,9 +3,10 @@ class SessionsController < ApplicationController
   before_action :redirect_if_authenticated, only: :new
   # Raised from the generator default (10): evaluators log in repeatedly from the same IP.
   rate_limit to: 100, within: 3.minutes, only: :create,
-             with: -> { redirect_to new_session_path, alert: "Muitas tentativas. Tente novamente mais tarde." }
+             with: -> { redirect_to new_session_path(return_to: stored_return_path), alert: "Muitas tentativas. Tente novamente mais tarde." }
 
-  # ?return_to=/internal/path (for example from the event page) is kept for after the login.
+  # ?return_to=/internal/path (for example from the event page) is kept for
+  # after the login; opening the page without it clears an old return.
   def new
     remember_return_path(params[:return_to])
   end
@@ -22,7 +23,7 @@ class SessionsController < ApplicationController
       # Kept in the flash (not the URL) so the form comes back filled in.
       # Truncated so a huge value cannot overflow the cookie session.
       flash[:email_address] = email_address.truncate(254, omission: "") if email_address.present?
-      redirect_to new_session_path, alert: "E-mail ou senha inválidos"
+      redirect_to new_session_path(return_to: stored_return_path), alert: "E-mail ou senha inválidos"
     end
   end
 

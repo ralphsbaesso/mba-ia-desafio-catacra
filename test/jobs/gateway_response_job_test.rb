@@ -62,4 +62,48 @@ class GatewayResponseJobTest < ActiveJob::TestCase
     assert_includes GatewayResponseJob.rescue_handlers.map(&:first), "StandardError"
     assert_not GatewayResponseJob.enqueue_after_transaction_commit
   end
+
+  test "every retry ends well before the stale-pending sweep window (default scale)" do
+    previous = ENV["GATEWAY_DELAY_SCALE"]
+    ENV["GATEWAY_DELAY_SCALE"] = "1.0"
+    worst_case = PaymentGateway::Simulated::SLOW.max.seconds + GatewayResponseJob.max_retry_span
+
+    assert_equal 23.seconds, GatewayResponseJob.max_retry_span
+    assert_operator worst_case + 60.seconds, :<, Ticket.stale_pending_after
+  ensure
+    ENV["GATEWAY_DELAY_SCALE"] = previous
+  end
+
+  test "a failing attempt is retried after the fixed short wait" do
+    ticket = create_ticket(event: @event, status: "pending")
+    failing = ->(_approved) { raise ActiveRecord::ConnectionNotEstablished, "db down" }
+
+    freeze_time do
+      with_stubbed(Ticket, :find_by, ->(**) { ticket.tap { |t| t.define_singleton_method(:apply_gateway_response!, &failing) } }) do
+        GatewayResponseJob.perform_now(ticket.id, true)
+      end
+      job = enqueued_jobs.last
+      assert_equal "GatewayResponseJob", job[:job].name
+      assert_in_delta 5.seconds.from_now.to_f, job[:at], 5 * 0.15 + 0.01
+    end
+  end
+
+  test "a late approval for a ticket that left pending is logged as a warning, without card data" do
+    ticket = create_ticket(event: @event, status: "cancelled")
+    output = StringIO.new
+    previous = Rails.logger
+    begin
+      Rails.logger = ActiveSupport::Logger.new(output).tap { |logger| logger.formatter = ->(severity, _, _, message) { "#{severity} #{message}\n" } }
+      GatewayResponseJob.perform_now(ticket.id, true)
+      GatewayResponseJob.perform_now(ticket.id, false)
+    ensure
+      Rails.logger = previous
+    end
+
+    lines = output.string.lines.grep(/ignored/)
+    assert_equal [ "WARN [ticket] #{ticket.public_id} gateway approved ignored: no longer pending",
+                   "INFO [ticket] #{ticket.public_id} gateway declined ignored: no longer pending" ], lines.map(&:strip)
+    assert ticket.reload.cancelled?
+    assert_no_match(/\d{16}/, output.string)
+  end
 end

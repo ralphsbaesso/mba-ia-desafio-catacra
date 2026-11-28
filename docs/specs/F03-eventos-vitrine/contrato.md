@@ -53,7 +53,7 @@ Esperado: `404`, `0`, `404` e `404`; o nome do evento visto por A não mudou.
 
 **I-F03-10 — Participante e visitante fora da gestão**
 Passo: `web_status /tmp/pa /organizer/events`; `web_status /tmp/pa /organizer/events/$E1`; `web_get /tmp/pa /organizer/events/$E1 | grep -c "E1-$N"`; `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" $WEB/organizer/events/$E1`.
-Esperado: `404`, `404`, `0`; o visitante recebe `302`/`303` para `$WEB/session/new`.
+Esperado: `404`, `404`, `0`; o visitante recebe `302`/`303` para `$WEB/session/new` (a URL pode trazer `?return_to=…`).
 
 **I-F03-11 — Evento cancelado não é editável**
 Passo: `docker compose exec -T -e RAILS_LOG_LEVEL=warn web bin/rails runner "Event.find_by!(public_id: '$E1').update_columns(status: 'cancelled', cancelled_at: Time.current)"`; depois `PATCH` válido em `$E1`, `web_get /tmp/oa /organizer/events/$E1` e `curl -s $WEB/ | grep -c "E1-$N"`.

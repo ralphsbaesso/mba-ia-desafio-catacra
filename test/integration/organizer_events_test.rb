@@ -255,7 +255,7 @@ class OrganizerEventsTest < ActionDispatch::IntegrationTest
     event = create_event
 
     get organizer_event_path(event)
-    assert_redirected_to new_session_path
+    assert_redirected_to new_session_path(return_to: organizer_event_path(event))
 
     sign_in_as users(:participant)
     get organizer_events_path

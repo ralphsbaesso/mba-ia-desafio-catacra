@@ -2,7 +2,8 @@ class RegistrationsController < ApplicationController
   allow_unauthenticated_access
   before_action :redirect_if_authenticated
 
-  # ?return_to=/internal/path (for example from the event page) is kept for after the sign-up.
+  # ?return_to=/internal/path (for example from the event page) is kept for
+  # after the sign-up; opening the page without it clears an old return.
   def new
     remember_return_path(params[:return_to])
     @user = User.new

@@ -127,3 +127,46 @@ class TicketTest < ActiveSupport::TestCase
     assert ticket.reload.confirmed?
   end
 end
+
+class TicketTransitionAllTest < ActiveSupport::TestCase
+  setup do
+    @event = create_event(capacity: 10)
+    @other = create_event(capacity: 10)
+  end
+
+  test "moves every ticket of the scope in the expected status with one UPDATE and one log line" do
+    pending = Array.new(2) { create_ticket(event: @event, status: "pending") }
+    confirmed = create_ticket(event: @event, status: "confirmed")
+    elsewhere = create_ticket(event: @other, status: "pending")
+
+    output = StringIO.new
+    previous = Rails.logger
+    updates = []
+    callback = ->(*, payload) { updates << payload[:sql] if payload[:sql].start_with?("UPDATE") }
+    count = begin
+      Rails.logger = ActiveSupport::Logger.new(output)
+      ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+        Ticket.transition_all!(@event.tickets, from: "pending", to: "cancelled", reason: "event cancelled")
+      end
+    ensure
+      Rails.logger = previous
+    end
+
+    assert_equal 2, count
+    assert_equal 1, updates.size
+    assert_equal [ "[ticket] 2 ticket(s) pending -> cancelled (event cancelled)" ], output.string.lines.map(&:strip)
+    assert pending.all? { |ticket| ticket.reload.cancelled? }
+    assert confirmed.reload.confirmed?
+    assert elsewhere.reload.pending?
+    assert_equal 1, Ticket.transition_all!(@event.tickets, from: "confirmed", to: "refunded", reason: "event cancelled")
+    assert_equal 0, Ticket.transition_all!(@event.tickets, from: "pending", to: "cancelled", reason: "again")
+  end
+
+  test "rejects unknown statuses" do
+    assert_raises(ArgumentError) { Ticket.transition_all!(@event.tickets, from: "pending", to: "lost", reason: "x") }
+  end
+
+  test "the stale-pending sweep has an index on status and created_at" do
+    assert_includes ActiveRecord::Base.connection.indexes(:tickets).map(&:columns), %w[status created_at]
+  end
+end

@@ -4,7 +4,7 @@ class OrganizerAccessTest < ActionDispatch::IntegrationTest
   test "visitor is redirected to the login page" do
     get organizer_root_path
 
-    assert_redirected_to new_session_path
+    assert_redirected_to new_session_path(return_to: organizer_root_path)
   end
 
   test "participant gets 404 without organizer content" do

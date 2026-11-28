@@ -80,7 +80,7 @@ web_post /tmp/pa / /organizer/events/$EA/check_ins "check_in[code]=$C_PEND"
 curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" $WEB/organizer/events/$EA
 ```
 
-Esperado: `404` nas quatro primeiras linhas (B usa o token da página do próprio evento; o participante, o da página inicial); o visitante recebe `302`/`303` para `$WEB/session/new`. `web_get /tmp/ob /organizer/events/$EA | grep -c 'check-in-result'` → `0`. A contagem de ingressos com check-in em `$EA` não muda.
+Esperado: `404` nas quatro primeiras linhas (B usa o token da página do próprio evento; o participante, o da página inicial); o visitante recebe `302`/`303` para `$WEB/session/new` (a URL pode trazer `?return_to=…`). `web_get /tmp/ob /organizer/events/$EA | grep -c 'check-in-result'` → `0`. A contagem de ingressos com check-in em `$EA` não muda.
 
 ## Mapeamento
 

@@ -96,7 +96,7 @@ curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" $WEB/organizer/events/$
 docker compose exec -T -e RAILS_LOG_LEVEL=warn web bin/rails runner "puts Event.find_by!(public_id: '$E').status"
 ```
 
-Esperado: `404` nas quatro primeiras linhas (o `POST` direto usa o token CSRF de uma página a que cada perfil tem acesso), sem botão de cancelar nem dados do evento no corpo; o visitante recebe `302`/`303` para `$WEB/session/new`; o status continua `published` e o evento segue na vitrine.
+Esperado: `404` nas quatro primeiras linhas (o `POST` direto usa o token CSRF de uma página a que cada perfil tem acesso), sem botão de cancelar nem dados do evento no corpo; o visitante recebe `302`/`303` para `$WEB/session/new` (a URL pode trazer `?return_to=…`); o status continua `published` e o evento segue na vitrine.
 
 **I-F07-08 — Gates.** `./bin/gates`.
 Esperado: código de saída 0, com `test/services/events/cancel_test.rb` e `test/integration/organizer/cancellations_test.rb` entre os testes executados.

@@ -25,7 +25,7 @@ Esperado: 0 falhas, 0 erros.
 Esperado: as 5 execuções passam; o teste dispara 30 compras simultâneas em evento de lotação 5 e afirma 5 sucessos, 25 `sold_out` e 5 vagas ocupadas.
 
 **I-F04-03 — Visitante não compra; volta ao evento depois de entrar.**
-Deslogado, abra `$WEB/events/$EV`: no lugar do formulário aparece **Entre ou crie uma conta para comprar**, com links de login e cadastro. Envie a compra pelo `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -X POST $WEB/events/$EV/purchases`. Depois, siga o link "Entrar" da página do evento e entre como participante da seed.
+Deslogado, abra `$WEB/events/$EV`: no lugar do formulário aparece **Entre ou crie uma conta para comprar**, com links de login e cadastro. Envie a compra pelo `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -X POST $WEB/events/$EV/purchases`. Depois, siga o link "Entrar" da página do evento e entre como participante da seed. Pela linha de comando, use o endereço do link como página do formulário: `web_post JAR "/session/new?return_to=%2Fevents%2F$EV" /session email_address=participante@catraca.test password=catraca123` (abrir `/session/new` sem `return_to` limpa o retorno guardado, de propósito).
 Esperado: nenhum ingresso criado; pelo `curl`, resposta 302 para `/session/new` ou 422 por falta de token CSRF, nunca 2xx; depois do login pelo link, o participante volta para `$WEB/events/$EV`.
 
 **I-F04-04 — Cartão inválido.**
@@ -80,8 +80,8 @@ Esperado: 404, sem formulário de compra. Depois de publicar EV4R, a mesma URL m
 Esperado: `0`.
 
 **I-F04-16 — Organizador não compra.**
-Como organizador A, abra `$WEB/events/$EV` e envie a compra com `4000000000000001`.
-Esperado: redirecionamento com o alerta **Somente participantes podem comprar ingressos**; `$RUN 'puts Ticket.count'` não muda.
+Como organizador A, abra `$WEB/events/$EV`; depois envie a compra direto (`web_post` com `purchase[card_number]=4000000000000001`, que lê o token CSRF da página).
+Esperado: a página mostra **Somente participantes podem comprar ingressos** no lugar do formulário; o envio direto redireciona para a página do evento com o mesmo alerta; `$RUN 'puts Ticket.count'` não muda.
 
 **I-F04-17 — Compra e job são atômicos.**
 `./bin/test test/services/tickets/purchase_test.rb -n /enfileirar/`

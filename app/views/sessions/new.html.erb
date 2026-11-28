@@ -16,4 +16,4 @@
   <%= form.submit "Entrar" %>
 <% end %>
 
-<p>Ainda não tem conta? <%= link_to "Criar conta", new_registration_path %></p>
+<p>Ainda não tem conta? <%= link_to "Criar conta", new_registration_path(return_to: session[:return_to_after_authenticating]) %></p>

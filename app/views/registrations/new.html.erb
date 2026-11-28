@@ -24,4 +24,4 @@
   <%= form.submit "Criar conta" %>
 <% end %>
 
-<p>Já tem conta? <%= link_to "Entrar", new_session_path %></p>
+<p>Já tem conta? <%= link_to "Entrar", new_session_path(return_to: session[:return_to_after_authenticating]) %></p>

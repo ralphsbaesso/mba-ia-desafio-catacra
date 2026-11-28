@@ -55,8 +55,16 @@ class PurchaseFlowTest < ActionDispatch::IntegrationTest
       buy
     end
 
-    assert_redirected_to new_session_path
-    assert_equal event_path(@event), session[:return_to_after_authenticating]
+    assert_redirected_to new_session_path(return_to: event_path(@event))
+  end
+
+  test "organizer sees a notice instead of the purchase form" do
+    sign_in_as users(:organizer)
+
+    get event_path(@event)
+
+    assert_select ".purchase .purchase-organizer", "Somente participantes podem comprar ingressos"
+    assert_select "input[name='purchase[card_number]']", count: 0
   end
 
   test "organizer is redirected with an alert and nothing is bought" do

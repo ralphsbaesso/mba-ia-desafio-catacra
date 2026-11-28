@@ -44,7 +44,7 @@ Esperado: redirecionamento; a página mostra `Entrar` e não mostra `Participant
 
 **I-F02-08 — Área do organizador: visitante**
 Passo: `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" $WEB/organizer`.
-Esperado: `302` (ou `303`) para `$WEB/session/new`.
+Esperado: `302` (ou `303`) para `$WEB/session/new` (a URL pode trazer `?return_to=…`).
 
 **I-F02-09 — Área do organizador: participante**
 Passo: `web_login /tmp/s4 participante@catraca.test catraca123`; `web_status /tmp/s4 /organizer`; `web_get /tmp/s4 /organizer`.

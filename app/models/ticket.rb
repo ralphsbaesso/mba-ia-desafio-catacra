@@ -48,8 +48,9 @@ class Ticket < ApplicationRecord
 
   # How long a ticket may stay pending before Tickets::DeclineStalePendingJob
   # declines it: five times the slowest gateway delay (180 s with the default
-  # scale), scaled by GATEWAY_DELAY_SCALE, never below one minute (enough for
-  # the job retries).
+  # scale), scaled by GATEWAY_DELAY_SCALE, never below one minute. Either way it
+  # is above the slowest delay plus GatewayResponseJob.max_retry_span (about 59 s
+  # with the default scale, 23 s with scale 0).
   def self.stale_pending_after
     [ PaymentGateway::Simulated::SLOW.max * 5 * PaymentGateway::Simulated.delay_scale, 60 ].max.seconds
   end
@@ -61,6 +62,18 @@ class Ticket < ApplicationRecord
     pending.where(created_at: ...(now - stale_pending_after)).find_each.count do |ticket|
       ticket.transition!(from: "pending", to: "declined", reason: "no gateway response")
     end
+  end
+
+  # Bulk conditional transition (F07: pending -> cancelled, then confirmed ->
+  # refunded, under the event lock): a single UPDATE ... WHERE status = from on
+  # +scope+ (a Ticket relation). Returns how many tickets changed and writes one
+  # aggregated log line.
+  def self.transition_all!(scope, from:, to:, reason:)
+    raise ArgumentError, "unknown status: #{from} -> #{to}" unless statuses.key?(from.to_s) && statuses.key?(to.to_s)
+
+    count = scope.where(status: from).update_all(status: to, updated_at: Time.current)
+    Rails.logger.info("[ticket] #{count} ticket(s) #{from} -> #{to} (#{reason})")
+    count
   end
 
   def self.generate_public_id
@@ -96,14 +109,16 @@ class Ticket < ApplicationRecord
   # Applies the gateway answer: pending -> confirmed (approved) or declined.
   # A ticket that already left pending is left untouched; returns whether it changed.
   def apply_gateway_response!(approved)
+    # A late approval for a ticket that left pending (cancelled event, stale
+    # sweep) is worth a warning: the buyer was charged for nothing.
     transition!(from: "pending", to: approved ? "confirmed" : "declined",
-                reason: "gateway #{approved ? "approved" : "declined"}")
+                reason: "gateway #{approved ? "approved" : "declined"}", ignored_level: approved ? :warn : :info)
   end
 
   # Conditional transition: UPDATE ... WHERE id = ? AND status = from. The
   # decision comes from the number of rows updated, never from a re-read.
   # Returns whether this call changed the ticket (and then updates it in memory).
-  def transition!(from:, to:, reason:)
+  def transition!(from:, to:, reason:, ignored_level: :info)
     now = Time.current
     changed = self.class.where(id:, status: from).update_all(status: to, updated_at: now) == 1
     if changed
@@ -112,7 +127,7 @@ class Ticket < ApplicationRecord
       clear_attribute_changes(%w[status updated_at])
       Rails.logger.info("[ticket] #{public_id} #{from} -> #{to} (#{reason})")
     else
-      Rails.logger.info("[ticket] #{public_id} #{reason} ignored: no longer #{from}")
+      Rails.logger.public_send(ignored_level, "[ticket] #{public_id} #{reason} ignored: no longer #{from}")
     end
     changed
   end

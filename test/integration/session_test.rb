@@ -37,7 +37,7 @@ class SessionTest < ActionDispatch::IntegrationTest
 
   test "participant returns to the page they tried to open" do
     get organizer_root_path
-    assert_redirected_to new_session_path
+    assert_redirected_to new_session_path(return_to: organizer_root_path)
 
     log_in "paula@example.com"
 
@@ -117,7 +117,7 @@ class SessionTest < ActionDispatch::IntegrationTest
   test "visitor sent to the login page is told to log in" do
     get organizer_root_path
 
-    assert_redirected_to new_session_path
+    assert_redirected_to new_session_path(return_to: organizer_root_path)
     follow_redirect!
     assert_select ".flash-alert", "Entre para continuar."
   end
@@ -148,7 +148,7 @@ class SessionTest < ActionDispatch::IntegrationTest
       assert_select "nav a", "Entrar"
 
       get organizer_root_path
-      assert_redirected_to new_session_path
+      assert_redirected_to new_session_path(return_to: organizer_root_path)
     end
   end
 
@@ -182,7 +182,7 @@ class SessionTest < ActionDispatch::IntegrationTest
 
     assert_select "nav a", "Entrar"
     get organizer_root_path
-    assert_redirected_to new_session_path
+    assert_redirected_to new_session_path(return_to: organizer_root_path)
   end
 
   test "logged-in user is redirected away from the login page" do

@@ -24,9 +24,9 @@ Esperado: 0 falhas, 0 erros.
 `for i in 1 2 3 4 5; do ./bin/test test/services/tickets/purchase_concurrency_test.rb || break; done`
 Esperado: as 5 execuções passam; o teste dispara 30 compras simultâneas em evento de lotação 5 e afirma 5 sucessos, 25 `sold_out` e 5 vagas ocupadas.
 
-**I-F04-03 — Visitante não compra.**
-Deslogado, abra `$WEB/events/$EV` e envie a compra (ou `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -X POST $WEB/events/$EV/purchases`).
-Esperado: nenhum ingresso criado; o visitante é levado ao login (pelo `curl`, resposta 302 para `/session/new` ou 422 por falta de token CSRF, nunca 2xx).
+**I-F04-03 — Visitante não compra; volta ao evento depois de entrar.**
+Deslogado, abra `$WEB/events/$EV`: no lugar do formulário aparece **Entre ou crie uma conta para comprar**, com links de login e cadastro. Envie a compra pelo `curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -X POST $WEB/events/$EV/purchases`. Depois, siga o link "Entrar" da página do evento e entre como participante da seed.
+Esperado: nenhum ingresso criado; pelo `curl`, resposta 302 para `/session/new` ou 422 por falta de token CSRF, nunca 2xx; depois do login pelo link, o participante volta para `$WEB/events/$EV`.
 
 **I-F04-04 — Cartão inválido.**
 Como participante da seed, em `$WEB/events/$EV`, compre com o cartão `123`.

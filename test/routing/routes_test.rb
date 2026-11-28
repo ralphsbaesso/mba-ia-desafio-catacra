@@ -35,3 +35,16 @@ class RoutesTest < ActiveSupport::TestCase
     assert_equal 5, wave.size, wave.inspect
   end
 end
+
+class MissingControllerResponseTest < ActionDispatch::IntegrationTest
+  test "a declared route without a controller answers a clean 404" do
+    skip "controller already exists" if defined?(Api::Partner::TicketsController)
+
+    with_production_error_pages do
+      get "/api/partner/tickets/tkt_0000000000"
+    end
+
+    assert_response :not_found
+    assert_no_match(/MissingController|uninitialized constant/, response.body)
+  end
+end

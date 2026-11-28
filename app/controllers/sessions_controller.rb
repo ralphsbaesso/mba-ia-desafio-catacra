@@ -5,7 +5,9 @@ class SessionsController < ApplicationController
   rate_limit to: 100, within: 3.minutes, only: :create,
              with: -> { redirect_to new_session_path, alert: "Muitas tentativas. Tente novamente mais tarde." }
 
+  # ?return_to=/internal/path (for example from the event page) is kept for after the login.
   def new
+    remember_return_path(params[:return_to])
   end
 
   def create

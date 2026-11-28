@@ -1,6 +1,7 @@
 # Storefront purchase: only logged-in participants buy. The business rules live
 # in Tickets::Purchase; this controller only translates its result.
 class PurchasesController < ApplicationController
+  allow_unauthenticated_access
   before_action :require_participant
 
   def create
@@ -21,7 +22,12 @@ class PurchasesController < ApplicationController
   end
 
   private
+    # Visitors go to the login page and come back to the event page afterwards.
     def require_participant
+      unless authenticated?
+        remember_return_path(event_path(params[:event_public_id]))
+        return redirect_to new_session_path, alert: "Entre para continuar."
+      end
       return if Current.user.participant?
 
       redirect_to event_path(params[:event_public_id]), alert: "Somente participantes podem comprar ingressos"

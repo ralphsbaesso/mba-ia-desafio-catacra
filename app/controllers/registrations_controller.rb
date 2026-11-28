@@ -2,7 +2,9 @@ class RegistrationsController < ApplicationController
   allow_unauthenticated_access
   before_action :redirect_if_authenticated
 
+  # ?return_to=/internal/path (for example from the event page) is kept for after the sign-up.
   def new
+    remember_return_path(params[:return_to])
     @user = User.new
   end
 
@@ -12,7 +14,7 @@ class RegistrationsController < ApplicationController
 
     if save_user
       start_new_session_for @user
-      redirect_to root_path, notice: "Conta criada. Boas-vindas, #{@user.name}!"
+      redirect_to session.delete(:return_to_after_authenticating) || root_path, notice: "Conta criada. Boas-vindas, #{@user.name}!"
     else
       render :new, status: :unprocessable_entity
     end

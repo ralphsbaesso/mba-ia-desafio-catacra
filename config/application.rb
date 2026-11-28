@@ -36,5 +36,9 @@ module Catraca
     config.time_zone = "America/Sao_Paulo"
     config.i18n.default_locale = :"pt-BR"
     config.i18n.available_locales = [ :"pt-BR", :en ]
+
+    # A route whose controller does not exist yet (routes pre-declared for the
+    # parallel wave) answers a plain 404 instead of 500.
+    config.action_dispatch.rescue_responses["ActionDispatch::MissingController"] = :not_found
   end
 end

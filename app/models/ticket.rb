@@ -37,6 +37,32 @@ class Ticket < ApplicationRecord
   validates :price_cents, numericality: { only_integer: true, greater_than: 0 }
   validates :card_last4, format: { with: /\A\d{4}\z/ }
 
+  # The only way to load a ticket by public id. Anything that is not a String in
+  # the tkt_ format (other types, a null byte) returns nil without querying the
+  # database. Works on relations (Ticket.where(channel: "partner").fetch_by_public_id(id)).
+  def self.fetch_by_public_id(public_id)
+    return unless public_id.is_a?(String) && public_id.match?(PUBLIC_ID_FORMAT)
+
+    find_by(public_id:)
+  end
+
+  # How long a ticket may stay pending before Tickets::DeclineStalePendingJob
+  # declines it: five times the slowest gateway delay (180 s with the default
+  # scale), scaled by GATEWAY_DELAY_SCALE, never below one minute (enough for
+  # the job retries).
+  def self.stale_pending_after
+    [ PaymentGateway::Simulated::SLOW.max * 5 * PaymentGateway::Simulated.delay_scale, 60 ].max.seconds
+  end
+
+  # Declines (pending -> declined, conditional UPDATE) every pending ticket
+  # created before the grace period: covers a gateway job that ran out of
+  # retries or was lost. Returns how many tickets changed.
+  def self.decline_stale_pending!(now: Time.current)
+    pending.where(created_at: ...(now - stale_pending_after)).find_each.count do |ticket|
+      ticket.transition!(from: "pending", to: "declined", reason: "no gateway response")
+    end
+  end
+
   def self.generate_public_id
     "tkt_#{SecureRandom.alphanumeric(10).downcase}"
   end
@@ -70,14 +96,23 @@ class Ticket < ApplicationRecord
   # Applies the gateway answer: pending -> confirmed (approved) or declined.
   # A ticket that already left pending is left untouched; returns whether it changed.
   def apply_gateway_response!(approved)
-    new_status = approved ? "confirmed" : "declined"
-    answer = approved ? "approved" : "declined"
-    changed = self.class.where(id:, status: "pending").update_all(status: new_status, updated_at: Time.current) == 1
-    reload
+    transition!(from: "pending", to: approved ? "confirmed" : "declined",
+                reason: "gateway #{approved ? "approved" : "declined"}")
+  end
+
+  # Conditional transition: UPDATE ... WHERE id = ? AND status = from. The
+  # decision comes from the number of rows updated, never from a re-read.
+  # Returns whether this call changed the ticket (and then updates it in memory).
+  def transition!(from:, to:, reason:)
+    now = Time.current
+    changed = self.class.where(id:, status: from).update_all(status: to, updated_at: now) == 1
     if changed
-      Rails.logger.info("[ticket] #{public_id} pending -> #{new_status} (gateway #{answer})")
+      self.status = to
+      self.updated_at = now
+      clear_attribute_changes(%w[status updated_at])
+      Rails.logger.info("[ticket] #{public_id} #{from} -> #{to} (#{reason})")
     else
-      Rails.logger.info("[ticket] #{public_id} gateway #{answer} ignored: status stays #{status}")
+      Rails.logger.info("[ticket] #{public_id} #{reason} ignored: no longer #{from}")
     end
     changed
   end

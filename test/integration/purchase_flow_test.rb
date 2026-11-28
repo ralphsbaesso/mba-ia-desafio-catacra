@@ -14,8 +14,11 @@ class PurchaseFlowTest < ActionDispatch::IntegrationTest
 
   test "event page offers the purchase form with the available seats" do
     create_ticket(event: @event, status: "pending")
+    sign_in_as @participant
 
     get event_path(@event)
+
+    assert_select "#card-number-hint", "Pagamento simulado: use um número de teste de 16 dígitos"
 
     assert_select ".purchase .seats-available", /Vagas disponíveis: 1/
     assert_select "form[action=?][method=post]", event_purchases_path(@event) do
@@ -53,6 +56,7 @@ class PurchaseFlowTest < ActionDispatch::IntegrationTest
     end
 
     assert_redirected_to new_session_path
+    assert_equal event_path(@event), session[:return_to_after_authenticating]
   end
 
   test "organizer is redirected with an alert and nothing is bought" do
@@ -128,6 +132,7 @@ class PurchaseFlowTest < ActionDispatch::IntegrationTest
 
     GatewayResponseJob.perform_now(pending.id, false)
 
+    sign_in_as @participant
     get event_path(@event)
     assert_select "input[name='purchase[card_number]']"
   end
@@ -153,6 +158,7 @@ class PurchaseFlowTest < ActionDispatch::IntegrationTest
   test "published draft shows the form" do
     draft = create_event(status: "draft", capacity: 3)
     draft.publish!
+    sign_in_as @participant
 
     get event_path(draft)
 

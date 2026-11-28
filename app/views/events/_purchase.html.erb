@@ -4,12 +4,21 @@
   <% seats_available = event.seats_available %>
   <% if seats_available.positive? %>
     <p class="seats-available">Vagas disponíveis: <strong><%= seats_available %></strong></p>
-    <%= form_with url: event_purchases_path(event), scope: :purchase, class: "purchase-form" do |form| %>
-      <div class="field">
-        <%= form.label :card_number, "Número do cartão (16 dígitos)" %>
-        <%= form.text_field :card_number, inputmode: "numeric", autocomplete: "off" %>
-      </div>
-      <%= form.submit "Comprar" %>
+    <% if authenticated? %>
+      <%= form_with url: event_purchases_path(event), scope: :purchase, class: "purchase-form" do |form| %>
+        <div class="field">
+          <%= form.label :card_number, "Número do cartão (16 dígitos)" %>
+          <%= form.text_field :card_number, inputmode: "numeric", autocomplete: "off", "aria-describedby": "card-number-hint" %>
+          <small id="card-number-hint" class="hint">Pagamento simulado: use um número de teste de 16 dígitos</small>
+        </div>
+        <%= form.submit "Comprar" %>
+      <% end %>
+    <% else %>
+      <p class="purchase-login">
+        Entre ou crie uma conta para comprar:
+        <%= link_to "Entrar", new_session_path(return_to: event_path(event)) %> ·
+        <%= link_to "Criar conta", new_registration_path(return_to: event_path(event)) %>
+      </p>
     <% end %>
   <% else %>
     <p class="sold-out">Ingressos esgotados</p>

@@ -32,7 +32,9 @@ class Event < ApplicationRecord
   scope :on_sale, -> { published }
   scope :upcoming, -> { where(arel_table[:starts_at].gt(Time.current)) }
   # Loads the occupied seat count of each event in the same query (no N+1);
-  # #seats_occupied and #seats_available then use it.
+  # #seats_occupied and #seats_available then use it. The relation has a custom
+  # SELECT, so it does not compose with .count or .pluck: load it (.to_a, .each)
+  # and use .size / .length.
   scope :with_seat_counts, lambda {
     occupied = Ticket.occupying.where(Ticket.arel_table[:event_id].eq(arel_table[:id])).select(Arel.star.count)
     select(arel_table[Arel.star], "(#{occupied.to_sql}) AS seats_occupied_count")
@@ -95,11 +97,14 @@ class Event < ApplicationRecord
     tickets.occupying.count
   end
 
-  # Capacity minus occupied seats; zero for a cancelled event (R05).
+  # Saved capacity minus occupied seats; zero for a cancelled event (R05). A
+  # persisted event uses the capacity stored in the database, so a page rendered
+  # after an invalid edit never shows seats based on the typed value.
   def seats_available
     return 0 if cancelled?
 
-    [ capacity.to_i - seats_occupied, 0 ].max
+    saved_capacity = persisted? ? capacity_in_database : capacity
+    [ saved_capacity.to_i - seats_occupied, 0 ].max
   end
 
   def editable?

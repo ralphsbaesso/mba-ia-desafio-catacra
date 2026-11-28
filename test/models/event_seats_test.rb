@@ -52,4 +52,13 @@ class EventSeatsTest < ActiveSupport::TestCase
     @event.capacity = 3
     assert @event.save
   end
+
+  test "seats available use the saved capacity, not a typed one" do
+    @event.capacity = 1
+    assert_equal 7, @event.seats_available
+    assert_not @event.save
+    assert_equal 7, @event.seats_available
+
+    assert_equal 2, Event.new(capacity: 2).seats_available
+  end
 end

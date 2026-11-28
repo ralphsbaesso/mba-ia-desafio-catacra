@@ -61,7 +61,7 @@ end
 
 - `PaymentGateway::Simulated.response_for` aplica a tabela da ARQUITETURA pelos 4 últimos dígitos e multiplica o atraso por `GATEWAY_DELAY_SCALE`.
 - O job é enfileirado **dentro da transação da compra** (`GatewayResponseJob.set(wait: delay.seconds).perform_later(ticket.id, approved)`), com o adiamento de enfileiramento para depois do commit desligado (`enqueue_after_transaction_commit`). A fila fica no mesmo banco: ingresso e job são gravados juntos ou nenhum dos dois, e o worker só enxerga o job depois do commit. Falha ao enfileirar desfaz a compra; não existe ingresso `pending` sem job.
-- `GatewayResponseJob` declara `retry_on StandardError, attempts: 5`. Se as tentativas se esgotam, o ingresso continua `pending` e a falha fica visível em `solid_queue_failed_executions`; não há reconciliação automática (limitação aceita no MVP).
+- `GatewayResponseJob` declara `retry_on StandardError, attempts: 5`. Se as tentativas se esgotam (ou o job se perde), a falha fica visível em `solid_queue_failed_executions` e a tarefa recorrente `Tickets::DeclineStalePendingJob` (a cada minuto) recusa o ingresso depois de `Ticket.stale_pending_after` (180 s na escala padrão), liberando a vaga.
 - `Ticket#apply_gateway_response!(approved)` executa `Ticket.where(id:, status: "pending").update_all(status: novo, updated_at: now)`. Zero linhas afetadas é resultado normal (ingresso já saiu de `pending`), não erro. Ingresso inexistente é ignorado.
 - O número do cartão não é gravado nem passado ao job; só `card_last4` fica no ingresso. `filter_parameters` inclui `/card/i`, que cobre o campo da vitrine e o `cardNumber` da API.
 - Cada compra criada e cada resposta do gateway aplicada gera uma linha de log em nível info (id público do ingresso, status anterior e novo), sem número de cartão.
@@ -69,9 +69,9 @@ end
 
 ### Web
 
-- `PurchasesController#create` exige participante autenticado (visitante é redirecionado ao login; organizador logado é redirecionado para a página do evento com o alerta **Somente participantes podem comprar ingressos**). O campo do cartão é `purchase[card_number]`. Usa `Current.user.email_address` como `buyer_email` e `channel: "storefront"`.
+- `PurchasesController#create` exige participante autenticado (visitante é redirecionado ao login, que depois devolve à página do evento; organizador logado é redirecionado para a página do evento com o alerta **Somente participantes podem comprar ingressos**). O campo do cartão é `purchase[card_number]`. Usa `Current.user.email_address` como `buyer_email` e `channel: "storefront"`.
 - Resultado: sucesso → redireciona para `/tickets` com aviso; `:sold_out` → volta à página do evento exibindo **Ingressos esgotados**; `:invalid_request` → volta com "Número de cartão inválido"; `:event_not_available` → 404.
-- `events/_purchase.html.erb`: com vaga, mostra as vagas disponíveis e o formulário com o campo do cartão; sem vaga, mostra **Ingressos esgotados** no lugar do formulário. A vitrine (`/`) usa `Event.with_seat_counts` e mostra as vagas disponíveis de cada evento; quando são 0, o item mostra o literal **Ingressos esgotados**.
+- `events/_purchase.html.erb`: com vaga, mostra as vagas disponíveis e, para quem está logado, o formulário com o campo do cartão e a dica **Pagamento simulado: use um número de teste de 16 dígitos**; para visitante, mostra **Entre ou crie uma conta para comprar** com links de login e cadastro que guardam o retorno para a página do evento (só caminho interno), honrado pelo login de participante e pelo cadastro. A compra enviada por visitante redireciona ao login, também guardando o retorno; sem vaga, mostra **Ingressos esgotados** no lugar do formulário. A vitrine (`/`) usa `Event.with_seat_counts` e mostra as vagas disponíveis de cada evento; quando são 0, o item mostra o literal **Ingressos esgotados**.
 - `TicketsController#index` ("Meus ingressos"): `Current.user.tickets` com evento, rótulo do status e código, mais recentes primeiro.
 
 ## Arquivos principais

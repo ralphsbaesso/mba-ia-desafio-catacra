@@ -2,6 +2,10 @@ module Authentication
   extend ActiveSupport::Concern
 
   SESSION_TTL = 30.days
+  # Internal paths only ("/events/evt_x"): no scheme, no host, no "//" or "/\\"
+  # prefix, no whitespace or control characters. Anything else is ignored.
+  INTERNAL_PATH = %r{\A/(?![/\\])[^[:cntrl:][:space:]\\]*\z}
+  MAX_RETURN_PATH_LENGTH = 2_000
 
   included do
     before_action :require_authentication
@@ -34,6 +38,14 @@ module Authentication
     def request_authentication
       session[:return_to_after_authenticating] = request.url if request.get? || request.head?
       redirect_to new_session_path, alert: "Entre para continuar."
+    end
+
+    # Remembers where to go after login or sign-up, when +path+ is an internal path.
+    def remember_return_path(path)
+      return unless path.is_a?(String) && path.length <= MAX_RETURN_PATH_LENGTH && path.valid_encoding? &&
+                    path.match?(INTERNAL_PATH)
+
+      session[:return_to_after_authenticating] = path
     end
 
     def redirect_if_authenticated

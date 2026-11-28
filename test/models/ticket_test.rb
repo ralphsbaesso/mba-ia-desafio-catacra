@@ -98,4 +98,32 @@ class TicketTest < ActiveSupport::TestCase
     assert_includes user.tickets, ticket
     assert_includes @event.tickets, ticket
   end
+
+  test "fetch_by_public_id finds by public id and returns nil for anything malformed, without querying" do
+    ticket = create_ticket(event: @event)
+
+    assert_equal ticket, Ticket.fetch_by_public_id(ticket.public_id)
+    assert_nil Ticket.fetch_by_public_id("tkt_0000000000")
+    assert_equal ticket, Ticket.where(event: @event).fetch_by_public_id(ticket.public_id)
+    assert_nil Ticket.where(channel: "partner").fetch_by_public_id(ticket.public_id)
+
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      [ nil, 42, [ ticket.public_id ], { id: ticket.public_id }, "#{ticket.public_id}\u0000", "tkt_\u0000", "",
+        ticket.public_id.upcase, "x" * 10_000 ].each { |value| assert_nil Ticket.fetch_by_public_id(value), value.inspect.first(30) }
+    end
+    assert_empty queries
+  end
+
+  test "transition! decides by the rows updated and updates the record in memory" do
+    ticket = create_ticket(event: @event, status: "pending")
+    stale_copy = Ticket.find(ticket.id)
+
+    assert ticket.transition!(from: "pending", to: "confirmed", reason: "test")
+    assert ticket.confirmed?
+    assert_not ticket.changed?
+    assert_not stale_copy.transition!(from: "pending", to: "declined", reason: "test")
+    assert ticket.reload.confirmed?
+  end
 end

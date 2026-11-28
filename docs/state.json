@@ -17,27 +17,27 @@
     },
     "F04": {
       "name": "Compra, vagas e gateway",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F04-compra-gateway/relatorios/2026-11-28-0239-ba1dfd9.md"
     },
     "F05": {
       "name": "API de parceiros",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F06": {
       "name": "Check-in",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F07": {
       "name": "Cancelamento de evento",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F08": {
       "name": "Painel do evento",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F09": {

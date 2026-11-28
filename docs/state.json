@@ -42,8 +42,8 @@
     },
     "F09": {
       "name": "Integração e fluxo do avaliador",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F09-integracao/relatorios/2026-11-28-0354-c4bea76.md"
     }
   }
 }

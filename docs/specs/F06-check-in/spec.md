@@ -53,7 +53,7 @@ updated == 1 ? :granted : :already_used
 
 ### Check-in atômico
 
-A gravação é um único `UPDATE ... WHERE status = 'confirmed' AND checked_in_at IS NULL`. O banco decide o vencedor: de dois check-ins simultâneos do mesmo código, um afeta 1 linha (`:granted`) e o outro 0 linhas (`:already_used`). Não há leitura seguida de escrita nem bloqueio explícito. A mesma condição impede liberar um ingresso que tenha deixado de ser `confirmed` entre a leitura e a gravação (por exemplo, estornado por um cancelamento concorrente); nesse caso o resultado também é `:already_used`, aceitável por ser uma corrida de milissegundos.
+A gravação é um único `UPDATE ... WHERE status = 'confirmed' AND checked_in_at IS NULL`. O banco decide o vencedor: de dois check-ins simultâneos do mesmo código, um afeta 1 linha (`:granted`) e o outro 0 linhas (`:already_used`). Não há leitura seguida de escrita nem bloqueio explícito. A mesma condição impede liberar um ingresso que tenha deixado de ser `confirmed` entre a leitura e a gravação (por exemplo, estornado por um cancelamento concorrente); quando o `UPDATE` altera 0 linhas, a operação relê evento e ingresso e devolve, na ordem de R10, `:event_cancelled` (evento cancelado no meio), `:not_confirmed` (ingresso deixou de ser `confirmed`) ou `:already_used` (check-in concorrente gravou antes).
 
 Check-in não é status: `status` continua `confirmed` e só `checked_in_at` muda. Por isso o check-in não usa `Ticket#transition!` (F04): é este `UPDATE` condicional próprio, decidido pelo número de linhas. Rota que responde 404 sem explicação: conferir o carregamento do controller com `bin/rails zeitwerk:check` (ver ARQUITETURA).
 

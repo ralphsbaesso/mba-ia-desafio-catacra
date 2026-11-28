@@ -1,2 +1,20 @@
 <%# locals: (event:) -%>
-<%# Extension point: filled by F06. %>
+<%# F06: door check-in. Shown for published and cancelled events (R10 applies to both); drafts have no tickets. -%>
+<% unless event.draft? %>
+  <% message = flash[:check_in] %>
+  <section aria-labelledby="check-in-title" class="check-in">
+    <h2 id="check-in-title">Check-in</h2>
+    <%= form_with url: organizer_event_check_ins_path(event), scope: :check_in, class: "check-in-form" do |form| %>
+      <%= form.label :code, "Código do ingresso" %>
+      <%= form.text_field :code, value: nil, required: true, autocomplete: "off", autocapitalize: "characters",
+                                 spellcheck: false, maxlength: Tickets::CheckIn::MAX_INPUT_LENGTH,
+                                 aria: { describedby: "check-in-result" }, autofocus: message.present? %>
+      <%= form.submit "Fazer check-in", class: "button" %>
+    <% end %>
+    <div id="check-in-result" role="status" aria-live="polite">
+      <% if message.present? %>
+        <p class="flash <%= message == Tickets::CheckIn::MESSAGES[:granted] ? "flash-notice" : "flash-alert" %>"><strong><%= message %></strong></p>
+      <% end %>
+    </div>
+  </section>
+<% end %>

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Burst of 30 simultaneous partner API purchases on a new event of capacity 5,
+# once per round (default 5 rounds). Every round must answer exactly 5 x 202 and
+# 25 x 409, with nothing else (no 5xx); 10 s after the last round the 5 tickets
+# of every round must be confirmed. Exit 0 only if all of it holds.
+#
+#   ./bin/burst [rounds]
+#
+# Each round leaves one more published, sold-out event (5 confirmed tickets) in
+# the environment's database; ./bin/down --volumes wipes them.
+#
+# Reads WEB (or API) and PARTNER_API_KEY from the environment; without WEB it
+# asks Compose for the published port of this checkout.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+rounds="${1:-5}"
+if ! [[ "$rounds" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Uso: ./bin/burst [rodadas]  (rodadas: inteiro positivo, padrão 5)" >&2
+  exit 2
+fi
+
+if [ -z "${WEB:-}" ]; then
+  published="$(docker compose port web 3000 2>/dev/null || true)"
+  WEB="http://localhost:${published##*:}"
+  [ -n "${published}" ] || WEB="http://localhost:${WEB_PORT:-3000}"
+fi
+API="${API:-$WEB}"
+KEY="${PARTNER_API_KEY:-catraca-partner-key-dev}"
+RUN=(docker compose exec -T -e RAILS_LOG_LEVEL=warn web bin/rails runner)
+
+if ! curl -s -o /dev/null --max-time 10 --fail "$API/up"; then
+  echo "Erro: aplicação inacessível em $API; suba com ./bin/up" >&2
+  exit 1
+fi
+
+echo "Rajada em $API: $rounds rodada(s) de 30 compras simultâneas em evento novo de lotação 5"
+
+failed=0
+events=()
+for round in $(seq "$rounds"); do
+  event_id="$("${RUN[@]}" "e = User.find_by!(email_address: 'organizador.a@catraca.test').events.create!(name: 'Rajada $round ' + SecureRandom.hex(3), venue: 'Bar', starts_at: 30.days.from_now, capacity: 5, price_cents: 10000, status: 'published', published_at: Time.current); puts e.public_id" 2>/dev/null | tail -n 1 || true)"
+  if ! [[ "$event_id" =~ ^evt_[a-z0-9]{10}$ ]]; then
+    echo "Erro: não foi possível criar o evento da rodada $round (saída: ${event_id:-vazia})" >&2
+    exit 1
+  fi
+  events+=("$event_id")
+
+  codes="$(seq 30 | xargs -P 30 -I{} curl -s --max-time 30 -o /dev/null -w "%{http_code}\n" \
+    -X POST "$API/api/partner/events/$event_id/purchases" \
+    -H "X-Api-Key: $KEY" -H "Content-Type: application/json" \
+    -d '{"buyerEmail":"carga{}@example.com","cardNumber":"4000000000000001"}' || true)"
+  summary="$(sort <<< "$codes" | uniq -c | awk '{print $1 "x" $2}' | paste -sd' ' -)"
+
+  if awk '$1 == "202" { ok++ } $1 == "409" { conflict++ } $1 != "202" && $1 != "409" { other++ }
+          END { exit !(ok == 5 && conflict == 25 && other == 0) }' <<< "$codes"; then
+    echo "Rodada $round ($event_id): $summary -> ok"
+  else
+    echo "Rodada $round ($event_id): $summary -> FALHOU (esperado 5x202 25x409)"
+    failed=1
+  fi
+done
+
+sleep 10
+ids="$(printf "'%s'," "${events[@]}")"
+confirmations="$("${RUN[@]}" "Event.where(public_id: [${ids%,}]).each { |e| puts [e.public_id, e.tickets.confirmed.count, e.seats_available].join(' ') }")"
+while read -r event_id confirmed available; do
+  if [ "$confirmed" = 5 ] && [ "$available" = 0 ]; then
+    echo "Evento $event_id: 5 confirmados, 0 vagas -> ok"
+  else
+    echo "Evento $event_id: $confirmed confirmados, $available vagas -> FALHOU (esperado 5 e 0 depois de 10 s)"
+    failed=1
+  fi
+done <<< "$confirmations"
+if [ "$(grep -c . <<< "$confirmations")" -ne "${#events[@]}" ]; then
+  echo "FALHOU: esperados ${#events[@]} eventos na conferência das confirmações"
+  failed=1
+fi
+
+if [ "$failed" -eq 0 ]; then
+  echo "Rajada aprovada."
+else
+  echo "Rajada reprovada." >&2
+fi
+exit "$failed"

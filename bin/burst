@@ -60,6 +60,10 @@ while read -r event_id confirmed available; do
     failed=1
   fi
 done <<< "$confirmations"
+if [ "$(grep -c . <<< "$confirmations")" -ne "${#events[@]}" ]; then
+  echo "FALHOU: esperados ${#events[@]} eventos na conferência das confirmações"
+  failed=1
+fi
 
 if [ "$failed" -eq 0 ]; then
   echo "Rajada aprovada."

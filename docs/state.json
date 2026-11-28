@@ -12,12 +12,12 @@
     },
     "F03": {
       "name": "Eventos e vitrine",
-      "status": "in_progress",
-      "report": null
+      "status": "done",
+      "report": "docs/specs/F03-eventos-vitrine/relatorios/2026-11-27-2301-1259334.md"
     },
     "F04": {
       "name": "Compra, vagas e gateway",
-      "status": "pending",
+      "status": "in_progress",
       "report": null
     },
     "F05": {
